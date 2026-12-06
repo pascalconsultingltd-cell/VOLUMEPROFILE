@@ -5052,19 +5052,37 @@
               g.globalAlpha = 1;
             }
             /* the volume of rows out of every P Bell (3 sigma): grey,
-               at the row's own age, a P curve's width then log */
+               each block of touching rows on one axis at its age
+               (its rows' ages weighted by volume), a P curve's width
+               then log */
             if (vpTL) {
               const sg = vf / 1.2816, w = tlW(1), lg = 0.15 * colW,
-                pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1);
-              g.fillStyle = "rgba(67,70,81,.35)";
-              if (pk > 0) vw.rw.forEach((v, r) => {
-                const c = (r + 0.5) * P.step, q = P.rows.get(r),
-                  x = (v / pk) * w, yT = Y((r + 1) * P.step);
-                if (sp.some((S) => Math.abs(c - S.px) <= 3 * sg)) return;
-                g.fillRect(tlX(q && q.length ? rowAge(q) : 47), yT,
-                  x <= w ? x : w + lg * Math.log1p((x - w) / lg),
-                  Y(r * P.step) - yT);
-              });
+                pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1),
+                rs = [...vw.rw.keys()].filter((r) => !sp.some((S) =>
+                  Math.abs((r + 0.5) * P.step - S.px) <= 3 * sg))
+                  .sort((a, b) => a - b);
+              g.fillStyle = g.strokeStyle = "rgba(67,70,81,.35)";
+              g.lineWidth = 1.5;
+              for (let i = 0, j; pk > 0 && i < rs.length; i = j) {
+                let sv = 0, sa = 0;
+                for (j = i; j < rs.length && rs[j] - rs[i] === j - i; j++) {
+                  const q = P.rows.get(rs[j]), v = vw.rw.get(rs[j]);
+                  sv += v;
+                  sa += v * (q && q.length ? rowAge(q) : 47);
+                }
+                const xa = tlX(sv > 0 ? sa / sv : 47);
+                for (let k = i; k < j; k++) {
+                  const x = (vw.rw.get(rs[k]) / pk) * w,
+                    yT = Y((rs[k] + 1) * P.step);
+                  g.fillRect(xa, yT,
+                    x <= w ? x : w + lg * Math.log1p((x - w) / lg),
+                    Y(rs[k] * P.step) - yT);
+                }
+                g.beginPath();
+                g.moveTo(xa, Y((rs[j - 1] + 1) * P.step));
+                g.lineTo(xa, Y(rs[i] * P.step));
+                g.stroke();
+              }
             }
             if (vpTL) rk.forEach(([a, , px, mv, X, sd]) => {
               const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd),
