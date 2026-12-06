@@ -5008,12 +5008,28 @@
             /* TL: the room as the day's 24 hours; each bell's own
                normal curve (1 vol = its 80% band) from an axis at its
                age, in its number's colour; D's smaller and dashed.
-               tlX = a bell's axis, tlW = its curve's width */
+               tlX = a bell's axis, tlW = its curve's width. On its
+               rows (those nearest it, 3 sigma): the filled share of
+               the curve stronger, the lead wing's empty part blue
+               (closed volume, as BF), the volume past the curve
+               grey (log scale) */
             const tlW = (sd) => (sd > 0 ? 0.4 : 0.25) * colW,
               tlX = (a) => cx0 - lmK * colW + 3 + (Math.min(47, a) + 0.5) /
                 48 * ((1 + lmK) * colW - 0.4 * colW - 40);
-            if (vpTL) rk.forEach(([a, , px, mv, , sd]) => {
-              const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd);
+            if (vpTL) rk.forEach(([a, , px, mv, X, sd]) => {
+              const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd),
+                st = P.step, r0 = Math.floor(px / st),
+                cell = (r) => ncdf(((r + 1) * st - px) / sg) -
+                  ncdf((r * st - px) / sg),
+                bs = sd > 0 ? sp : dc.ps, cm = sd > 0 ? exp : dc,
+                vm = sd > 0 ? vw.rw : dp, B = sd > 0 ? bf : bfD,
+                ld = (B.ps.find((F) => F.S === X) || { lead: [] }).lead,
+                /* the volume worth the curve's full width */
+                pk = sd > 0 ? VOL_MASS * kv * cell(r0)
+                  : (dc.get(r0) || 0) * kv,
+                lg = 0.15 * colW,
+                col = (al) => !mv ? `rgba(67,70,81,${al})` : mv > 0
+                  ? `rgba(8,153,129,${al})` : `rgba(229,57,53,${al})`;
               g.beginPath();
               g.moveTo(xa, Y(px + 3 * sg));
               for (let k = -30; k <= 30; k++)
@@ -5021,9 +5037,31 @@
                   Y(px - (k * sg) / 10));
               g.lineTo(xa, Y(px - 3 * sg));
               g.closePath();
-              g.fillStyle = !mv ? "rgba(67,70,81,.2)" : mv > 0
-                ? "rgba(8,153,129,.25)" : "rgba(229,57,53,.25)";
+              g.fillStyle = col(0.15);
               g.fill();
+              for (let R = Math.ceil((3 * sg) / st), r = r0 - R;
+                r <= r0 + R; r++) {
+                const c = (r + 0.5) * st;
+                if (Math.abs(c - px) > 3 * sg || bs.some((O) =>
+                  Math.abs(c - O.px) < Math.abs(c - px))) continue;
+                const cw = (w * cell(r)) / cell(r0),
+                  cv = (cm.get(r) || 0) * kv, v = vm.get(r) || 0,
+                  yT = Y((r + 1) * st), h = Y(r * st) - yT,
+                  fr = (u) => cv > 0 ? cw * Math.min(1, u / cv) : 0,
+                  e = sd > 0 ? dp.get(r) || 0 : Math.max(0, v - cv);
+                g.fillStyle = col(0.5);
+                g.fillRect(xa, yT, fr(v), h);
+                if (ld.includes(r) && cw - fr(B.rw.get(r) || 0) > 0.5) {
+                  g.fillStyle = "rgba(30,90,220,.85)";
+                  g.fillRect(xa + fr(B.rw.get(r) || 0), yT,
+                    cw - fr(B.rw.get(r) || 0), h);
+                }
+                if (e > 0 && pk > 0) {
+                  g.fillStyle = "rgba(67,70,81,.35)";
+                  g.fillRect(xa + cw, yT,
+                    lg * Math.log1p(((e / pk) * w) / lg), h);
+                }
+              }
               g.strokeStyle = "#000";
               g.lineWidth = sd > 0 ? 1.5 : 1;
               g.setLineDash(sd > 0 ? [] : [4, 3]);
