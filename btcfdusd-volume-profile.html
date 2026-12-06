@@ -485,6 +485,13 @@
                 Miss
               </button
               ><button
+                id="tlTog"
+                class="a"
+                title="Timeline: each bell on its own axis at its time (the mean time of its row), the day's room as 24 hours"
+              >
+                TL
+              </button
+              ><button
                 id="pbTog"
                 class=""
                 title="P Bells: birth to death on the chart"
@@ -2466,6 +2473,13 @@
       }
       /* Miss: P and D bells, missing part from the axis */
       let vpMiss = false;
+      /* TL: each bell at its time across the day's room */
+      let vpTL = true;
+      function setVpTL(v) {
+        vpTL = !!v;
+        $("tlTog").className = vpTL ? "a" : "";
+        schedule();
+      }
       function setVpMiss(v) {
         vpMiss = !!v;
         $("missTog").className = vpMiss ? "a" : "";
@@ -4746,7 +4760,7 @@
                down; rk = the P's and D's ages (rank written at the
                end) */
             const rk = [];
-            {
+            if (!vpTL) {
               /* its first / last 15m candle, by binary search */
               const at = (t) => {
                   let a = 0, b = k15.length;
@@ -4785,7 +4799,7 @@
             }
             /* the delta's normal curve, left of the axis */
             const dc = dCurve(P, vw, sp, kv, vf, exp);
-            perfLine(P, dc, cx0 - 2, (e) => -F(e * kv * vs),
+            if (!vpTL) perfLine(P, dc, cx0 - 2, (e) => -F(e * kv * vs),
               "#000");
             /* its P's: a black line to the curve; age = the
                average period of the row's bricks */
@@ -4793,7 +4807,7 @@
               const w = P.rows.get(Math.floor(X.px / P.step));
               return w && w.length ? rowAge(w) : 99;
             };
-            (dc.ps || []).forEach((Q, k) => {
+            (vpTL ? [] : dc.ps || []).forEach((Q, k) => {
               const y = Y(Q.px);
               g.strokeStyle = "#000";
               g.lineWidth = 2;
@@ -4905,7 +4919,7 @@
                 sb.rect("rgba(67,70,81,.35)",
                 x, yT, xc - x, Y(r * P.step) - yT);
             });
-            sb.fill();
+            if (!vpTL) sb.fill();
             /* what a row lacks vs the curve (negative delta),
                the black curve filled from its volume, in its
                nearest P's number colour (black: soft black) */
@@ -4948,7 +4962,7 @@
                 : `rgba(229,57,53,${aL})`, xa, yT, xb - xa,
                 Y(r * P.step) - yT);
             });
-            nb.fill();
+            if (!vpTL) nb.fill();
             /* BF: the lead wing's empty part, from its closed
                volume to the curve, over the other fills: blue, to
                stand out on green and red bells */
@@ -4985,10 +4999,37 @@
                 lb.rect("rgba(30,90,220,.85)", xa, yT, xb - xa,
                   Y(r * P.step) - yT);
             }));
-            lb.fill();
-            perfLine(P, exp, cx0, (e) => F(e * kv * vs), "#000");
-            /* its vipocs: black lines to the curve */
-            drawPs(P, sp, cx0, (S) => cX(Math.floor(S.px / P.step)));
+            if (!vpTL) lb.fill();
+            if (!vpTL) {
+              perfLine(P, exp, cx0, (e) => F(e * kv * vs), "#000");
+              /* its vipocs: black lines to the curve */
+              drawPs(P, sp, cx0, (S) => cX(Math.floor(S.px / P.step)));
+            }
+            /* TL: the room as the day's 24 hours; each bell's own
+               normal curve (1 vol = its 80% band) from an axis at its
+               age, in its number's colour; D's smaller and dashed.
+               tlX = a bell's axis, tlW = its curve's width */
+            const tlW = (sd) => (sd > 0 ? 0.4 : 0.25) * colW,
+              tlX = (a) => cx0 - lmK * colW + 3 + (Math.min(47, a) + 0.5) /
+                48 * ((1 + lmK) * colW - 0.4 * colW - 40);
+            if (vpTL) rk.forEach(([a, , px, mv, , sd]) => {
+              const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd);
+              g.beginPath();
+              g.moveTo(xa, Y(px + 3 * sg));
+              for (let k = -30; k <= 30; k++)
+                g.lineTo(xa + w * Math.exp(-k * k / 200),
+                  Y(px - (k * sg) / 10));
+              g.lineTo(xa, Y(px - 3 * sg));
+              g.closePath();
+              g.fillStyle = !mv ? "rgba(67,70,81,.2)" : mv > 0
+                ? "rgba(8,153,129,.25)" : "rgba(229,57,53,.25)";
+              g.fill();
+              g.strokeStyle = "#000";
+              g.lineWidth = sd > 0 ? 1.5 : 1;
+              g.setLineDash(sd > 0 ? [] : [4, 3]);
+              g.stroke();
+              g.setLineDash([]);
+            });
             /* the clip ends here: numbers and dots never cut */
             g.restore();
             /* P's and D's ranked by age together, 1 = oldest, out of
@@ -5001,8 +5042,9 @@
             g.textBaseline = "middle";
             g.strokeStyle = "#fff";
             g.lineWidth = 3;
-            rk.forEach(([, , px, mv, , sd], i) => {
-              const r = Math.floor(px / P.step), x = sd > 0
+            rk.forEach(([a, , px, mv, , sd], i) => {
+              const r = Math.floor(px / P.step), x = vpTL
+                ? tlX(a) + tlW(sd) + 24 : sd > 0
                 ? cX(r) + 24 : xLf((dc.get(r) || 0) * kv * vs) - 24;
               g.fillStyle = !mv ? "#000"
                 : mv > 0 ? "#089981" : "#e53935";
@@ -5039,9 +5081,11 @@
                   P.bsDots.push({ x, y: Y(X.px), b });
                 };
               P.bsDots = [];
-              sp.forEach((S) => pin(S, "P",
-                cX(Math.floor(S.px / P.step)) + 9));
-              (dc.ps || []).forEach((Q) => pin(Q, "D", xLf(
+              sp.forEach((S) => pin(S, "P", vpTL
+                ? tlX(ag(S)) + tlW(1) + 9
+                : cX(Math.floor(S.px / P.step)) + 9));
+              (dc.ps || []).forEach((Q) => pin(Q, "D", vpTL
+                ? tlX(ag(Q)) + tlW(-1) + 9 : xLf(
                 (dc.get(Math.floor(Q.px / P.step)) || 0) * kv * vs) -
                 9));
             }
@@ -5055,7 +5099,7 @@
             g.strokeStyle = "#e53935";
             g.lineWidth = 3;
             g.beginPath();
-            new Set([...dc.keys(), ...dp.keys()]).forEach((r) => {
+            if (!vpTL) new Set([...dc.keys(), ...dp.keys()]).forEach((r) => {
               if (xLf(Math.max(dX(dp.get(r) || 0, r),
                 (dc.get(r) || 0) * kv * vs)) >= xL) return;
               const x = Math.max(xL, xLf((dc.get(r) || 0) * kv * vs));
@@ -5100,17 +5144,16 @@
             const cut = P.cx0 < 4 || P.cx0 + colW > tR + 1;
             /* no legend for empty (future) days either */
             if (!P.show || cut || P.poc == null) return;
-            const gr = g.createLinearGradient(
-              P.cx0,
-              0,
-              P.cx0 + colW,
-              0,
-            );
+            /* TL: the strip is the bells' time axis, over the room */
+            const sx = vpTL ? P.cx0 - lmK * colW + 3 : P.cx0,
+              sw = vpTL ? ((1 + lmK) * colW - 0.4 * colW - 40) * 21 / 24
+                : colW,
+              gr = g.createLinearGradient(sx, 0, sx + sw, 0);
             STOPS.forEach(([h, c]) =>
               gr.addColorStop(h / 21, `rgb(${c})`),
             );
             g.fillStyle = gr;
-            g.fillRect(P.cx0, bot + 6, colW, 5);
+            g.fillRect(sx, bot + 6, vpTL ? sw * 24 / 21 : sw, 5);
             g.fillStyle = "#6b7684";
             g.textAlign = "left";
             if (P.d === tpoDays.length - 1)
@@ -5119,7 +5162,7 @@
                 ["EU", 8],
                 ["US", 14],
               ].forEach(([t, h]) =>
-                g.fillText(t, P.cx0 + (colW * h) / 21, bot + 19),
+                g.fillText(t, sx + (sw * h) / 21, bot + 19),
               );
             g.fillText(
               new Date(P.dS).toLocaleDateString([], {
@@ -5127,7 +5170,7 @@
                 day: "2-digit",
                 timeZone: "UTC",
               }) + (colW > 150 ? " · TPO 30m UTC" : ""),
-              P.cx0,
+              sx,
               bot + 32,
             );
           });
@@ -8442,7 +8485,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 53;
+      const DEFAULTS_VER = 54;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -8471,6 +8514,7 @@
           showScores,
           vpInv,
           vpMiss,
+          vpTL,
           showPB,
           showBZ,
           showOI,
@@ -8532,6 +8576,9 @@
         /* Miss: off by default since version 53 */
         if (st.dv >= 53 && typeof st.vpMiss === "boolean")
           setVpMiss(st.vpMiss);
+        /* TL: new in version 54, on by default */
+        if (st.dv >= 54 && typeof st.vpTL === "boolean")
+          setVpTL(st.vpTL);
         /* PB: off by default since version 53 */
         if (st.dv >= 53 && typeof st.showPB === "boolean")
           setShowPB(st.showPB);
@@ -8752,6 +8799,7 @@
       $("bsTog").onclick = () => setShowScores(!showScores);
       $("invTog").onclick = () => setVpInv(!vpInv);
       $("missTog").onclick = () => setVpMiss(!vpMiss);
+      $("tlTog").onclick = () => setVpTL(!vpTL);
       $("pbTog").onclick = () => setShowPB(!showPB);
       $("bzTog").onclick = () => setShowBZ(!showBZ);
       $("oiTog").onclick = () => setShowOI(!showOI);
