@@ -4645,7 +4645,8 @@
             };
           };
           /* DT: each day's last bell (by age), for the next day */
-          const rkEnd = new Map();
+          const rkEnd = new Map(),
+            rkMv = new Map();
           for (let d = 0; d < cnt + ex; d++) {
             const Q = dayProf(tpoDays[d]),
               cx0 = x6 + (d - ex + tf) * cP,
@@ -4791,9 +4792,8 @@
                 ? "#000" : "#089981";
               const hi = P.ps.reduce((a, q) => q.h > a.h ? q : a),
                 lo = P.ps.reduce((a, q) => q.l < a.l ? q : a);
-              if (vpTL) {
-                tlC = [o, c, hi.h, lo.l];
-              } else {
+              tlC = [o, c, hi.h, lo.l];
+              if (!vpTL) {
                 /* the wick, its high and low capped with a dash */
                 const yh = Y(hi.h),
                   yl = Y(lo.l);
@@ -5181,6 +5181,27 @@
                 9));
             }
             if (rk.length) rkEnd.set(P.dS, rk[rk.length - 1][2]);
+            /* a turn day (its first bell's colour is not the day
+               before's last bell's): a gold round over its high */
+            if (rk.length) {
+              const pm = rkMv.get(prevDay(P.dS));
+              rkMv.set(P.dS, rk[rk.length - 1][3]);
+              if (pm && rk[0][3] && pm !== rk[0][3] && tlC) {
+                const x = (vpTL ? tlM ?? cx0 : cx0) + (vpTL ? 3 : -1),
+                  y = Math.max(top + 10, Y(tlC[2]) - 16),
+                  gr = g.createRadialGradient(x - 2, y - 2, 1, x, y, 8);
+                gr.addColorStop(0, "#fff6c2");
+                gr.addColorStop(0.55, "#f2c21a");
+                gr.addColorStop(1, "#b8860b");
+                g.beginPath();
+                g.arc(x, y, 7, 0, 2 * Math.PI);
+                g.fillStyle = gr;
+                g.fill();
+                g.lineWidth = 1;
+                g.strokeStyle = "#8a6508";
+                g.stroke();
+              }
+            }
             g.restore();
             /* D Bells: rows whose delta or curve passes the left
                edge of their room, the D curve red and bolder
