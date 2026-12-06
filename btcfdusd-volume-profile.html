@@ -487,7 +487,7 @@
               ><button
                 id="tlTog"
                 class="a"
-                title="Timeline: each P Bell's rows slid to its time (the mean time of its row), the day's room as 24 hours"
+                title="Timeline: each bell's rows slid to its time (the mean time of its row), all opening right, the day's room as 24 hours"
               >
                 TL
               </button
@@ -2473,7 +2473,7 @@
       }
       /* Miss: P and D bells, missing part from the axis */
       let vpMiss = false;
-      /* TL: each P Bell's rows at its time across the day's room */
+      /* TL: each bell's rows at its time across the day's room */
       let vpTL = true;
       function setVpTL(v) {
         vpTL = !!v;
@@ -4699,28 +4699,30 @@
                or left (D Bells) */
             const F = (o) => o,
               xR = (o, r) => ax(r) + o,
-              xLf = (o, r) => ax(r) - 2 - o;
+              xLf = (o, r) => vpTL ? dO(r) + o : dO(r) - o;
             const vf = volFor(P.dS) > 0 ? volFor(P.dS) : P.step * 10;
             const sp = byAge(P, subPocs(P.dS, P.ps, vf, P.step));
-            /* ax(r) = a row's axis. TL: the room as the day's 24
-               hours, each P's rows (those nearest it) slid to its
-               age; the day's candle at the room's left edge (xC) */
-            const axC = new Map(),
-              xC = vpTL ? cx0 - lmK * colW + 9 : cx0,
-              ax = (r) => {
-                if (!vpTL || !sp.length) return cx0;
-                if (!axC.has(r)) {
+            /* ax(r) = a row's P axis, dO(r) = where its D side
+               starts. TL: the room as the day's 24 hours, each
+               bell's rows (those nearest it) slid to its age, P's
+               and D's all opening right; the day's candle at the
+               room's left edge (xC) */
+            const xC = vpTL ? cx0 - lmK * colW + 9 : cx0,
+              rowOf = (X) => Math.floor(X.px / P.step),
+              tlAx = (bs, C) => (r) => {
+                if (!vpTL || !bs.length) return cx0;
+                if (!C.has(r)) {
                   const c = (r + 0.5) * P.step,
-                    S = sp.reduce((a, q) => Math.abs(q.px - c) <
+                    S = bs.reduce((a, q) => Math.abs(q.px - c) <
                       Math.abs(a.px - c) ? q : a),
-                    w = P.rows.get(Math.floor(S.px / P.step));
-                  axC.set(r, cx0 - lmK * colW + 0.35 * colW + (Math.min(
-                    47, w && w.length ? rowAge(w) : 47) + 0.5) / 48 *
+                    w = P.rows.get(rowOf(S));
+                  C.set(r, cx0 - lmK * colW + 18 + (Math.min(47,
+                    w && w.length ? rowAge(w) : 47) + 0.5) / 48 *
                     1.15 * colW);
                 }
-                return axC.get(r);
+                return C.get(r);
               },
-              rowOf = (X) => Math.floor(X.px / P.step);
+              ax = tlAx(sp, new Map());
             /* BS: this day's bells, then every bell's score */
             dayBells(P, kvFor(P.dS, "BTCUSDT"), vf);
             keepRows(P.dS);
@@ -4823,8 +4825,10 @@
                 g.fillRect(xC - 4, yo, 6, Math.max(1, yc - yo));
             }
             /* the delta's normal curve, left of the axis */
-            const dc = dCurve(P, vw, sp, kv, vf, exp);
-            perfLine(P, dc, (r) => ax(r) - 2, (e) => -F(e * kv * vs),
+            const dc = dCurve(P, vw, sp, kv, vf, exp),
+              axD = tlAx(dc.ps || [], new Map()),
+              dO = (r) => vpTL ? axD(r) : cx0 - 2;
+            perfLine(P, dc, dO, (e) => (vpTL ? 1 : -1) * F(e * kv * vs),
               "#000");
             /* its P's: a black line to the curve; age = the
                average period of the row's bricks */
@@ -4839,7 +4843,7 @@
               g.setLineDash([[], [8, 4], [3, 3]][k]);
               g.beginPath();
               /* to the delta's curve */
-              g.moveTo(ax(rowOf(Q)) - 2, y);
+              g.moveTo(dO(rowOf(Q)), y);
               g.lineTo(xLf((dc.get(rowOf(Q)) || 0) * kv * vs,
                 rowOf(Q)), y);
               g.stroke();
@@ -4906,13 +4910,15 @@
               /* a bar past its D curve (or out of any D): the part
                  past it on a log scale, S ln(1 + px / S), S the
                  largest that keeps the day's bars in their room
-                 (0: all fit as they are); dX = a bar's length */
+                 (0: all fit as they are); dX = a bar's length. TL:
+                 a bar out of any D goes on from its P curve */
               dcx = (r) => (dc.get(r) || 0) * kv * vs,
               fitS = (S) => {
                 for (const [r, q] of dp) {
                   const c = dcx(r), e = q * vs - c;
                   if (e > 0 && c + (S ? S * Math.log1p(e / S) : e) >
-                    ax(r) - xC - (vpTL ? 12 : 4 - lmK * colW))
+                    (vpTL ? cx0 + colW - 6 - (dc.has(r) ? dO(r) : cX(r))
+                      : lmK * colW - 4))
                     return false;
                 }
                 return true;
@@ -4937,11 +4943,12 @@
             /* grey: delta out of any D Bell (whole bar), and the
                part of a bar past its D Bell's curve (the extra) */
             dp.forEach((q, r) => {
-              const x = xLf(dX(q, r), r),
-                xc = dc.has(r) ? xLf((dc.get(r) || 0) * kv * vs, r)
-                  : ax(r) - 2,
+              const xc = dc.has(r) ? xLf((dc.get(r) || 0) * kv * vs, r)
+                  : vpTL ? cX(r) : cx0 - 2,
+                x = dc.has(r) || !vpTL ? xLf(dX(q, r), r)
+                  : xc + dX(q, r),
                 yT = Y((r + 1) * P.step);
-              if (xc - x >= 0.5)
+              if (Math.abs(xc - x) >= 0.5)
                 sb.rect("rgba(67,70,81,.35)",
                 x, yT, xc - x, Y(r * P.step) - yT);
             });
@@ -4981,7 +4988,7 @@
                 c = (r + 0.5) * P.step,
                 b = bd.reduce((a, q) =>
                   Math.abs(q[2] - c) < Math.abs(a[2] - c) ? q : a);
-              if (cr - br <= 0 || xb - xa < 0.25 || !b[3] ||
+              if (cr - br <= 0 || Math.abs(xb - xa) < 0.25 || !b[3] ||
                 yT > bot || yT + rowH < top)
                 return;
               nb.rect(b[3] > 0 ? `rgba(8,153,129,${aL})`
@@ -5021,7 +5028,7 @@
                 xa = vpMiss ? xLf(cr - br, r) : xLf(cr, r),
                 xb = vpMiss ? xLf(0, r) : xLf(br, r),
                 yT = Y((r + 1) * P.step);
-              if (cr > br && xb - xa > 0.5)
+              if (cr > br && Math.abs(xb - xa) > 0.5)
                 lb.rect("rgba(30,90,220,.85)", xa, yT, xb - xa,
                   Y(r * P.step) - yT);
             }));
@@ -5043,7 +5050,8 @@
             g.lineWidth = 3;
             rk.forEach(([, , px, mv, , sd], i) => {
               const r = Math.floor(px / P.step), x = sd > 0
-                ? cX(r) + 24 : xLf((dc.get(r) || 0) * kv * vs, r) - 24;
+                ? cX(r) + 24 : xLf((dc.get(r) || 0) * kv * vs, r) +
+                  (vpTL ? 24 : -24);
               g.fillStyle = !mv ? "#000"
                 : mv > 0 ? "#089981" : "#e53935";
               g.strokeText(i + 1, x, Y(px));
@@ -5081,7 +5089,8 @@
               P.bsDots = [];
               sp.forEach((S) => pin(S, "P", cX(rowOf(S)) + 9));
               (dc.ps || []).forEach((Q) => pin(Q, "D", xLf(
-                (dc.get(rowOf(Q)) || 0) * kv * vs, rowOf(Q)) - 9));
+                (dc.get(rowOf(Q)) || 0) * kv * vs, rowOf(Q)) +
+                (vpTL ? 9 : -9)));
             }
             if (rk.length) rkEnd.set(P.dS, rk[rk.length - 1][2]);
             g.restore();
@@ -5093,7 +5102,7 @@
             g.strokeStyle = "#e53935";
             g.lineWidth = 3;
             g.beginPath();
-            new Set([...dc.keys(), ...dp.keys()]).forEach((r) => {
+            if (!vpTL) new Set([...dc.keys(), ...dp.keys()]).forEach((r) => {
               if (xLf(Math.max(dX(dp.get(r) || 0, r),
                 (dc.get(r) || 0) * kv * vs), r) >= xL) return;
               const x = Math.max(xL, xLf((dc.get(r) || 0) * kv * vs, r));
@@ -5139,7 +5148,7 @@
             /* no legend for empty (future) days either */
             if (!P.show || cut || P.poc == null) return;
             /* TL: the strip is the bells' time axis, over the room */
-            const sx = vpTL ? P.cx0 - lmK * colW + 0.35 * colW : P.cx0,
+            const sx = vpTL ? P.cx0 - lmK * colW + 18 : P.cx0,
               sw = vpTL ? 1.15 * colW * 21 / 24 : colW,
               gr = g.createLinearGradient(sx, 0, sx + sw, 0);
             STOPS.forEach(([h, c]) =>
