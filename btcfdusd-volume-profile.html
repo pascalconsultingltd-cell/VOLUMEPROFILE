@@ -4759,8 +4759,11 @@
                body open to close (today: live), green up, black
                down; rk = the P's and D's ages (rank written at the
                end) */
-            const rk = [];
-            if (!vpTL) {
+            const rk = [],
+              tlW = (sd) => (sd > 0 ? 0.4 : 0.25) * colW,
+              tlX = (a) => cx0 - lmK * colW + 3 + (Math.min(47, a) + 0.5) /
+                48 * ((1 + lmK) * colW - 0.4 * colW - 40);
+            {
               /* its first / last 15m candle, by binary search */
               const at = (t) => {
                   let a = 0, b = k15.length;
@@ -4777,25 +4780,41 @@
                 c = i1 >= i0 ? k15[i1].c : null;
               g.strokeStyle = g.fillStyle = o != null && c < o
                 ? "#000" : "#089981";
-              /* the wick, its high and low capped with a dash */
-              const yh = Y(Math.max(...P.ps.map((q) => q.h))),
-                yl = Y(Math.min(...P.ps.map((q) => q.l)));
-              g.lineWidth = 1;
-              g.beginPath();
-              g.moveTo(cx0 - 1, yh);
-              g.lineTo(cx0 - 1, yl);
-              g.stroke();
-              g.lineWidth = 2;
-              g.beginPath();
-              g.moveTo(cx0 - 7, yh);
-              g.lineTo(cx0 + 5, yh);
-              g.moveTo(cx0 - 7, yl);
-              g.lineTo(cx0 + 5, yl);
-              g.stroke();
-              const yo = Y(Math.max(o, c)),
-                yc = Y(Math.min(o, c));
-              if (o != null)
-                g.fillRect(cx0 - 4, yo, 6, Math.max(1, yc - yo));
+              const hi = P.ps.reduce((a, q) => q.h > a.h ? q : a),
+                lo = P.ps.reduce((a, q) => q.l < a.l ? q : a);
+              if (vpTL) {
+                /* TL: big dashes at the day's open, high, low and
+                   close (today: live), each at its time */
+                g.lineWidth = 4;
+                g.beginPath();
+                [[0, o], [hi.i, hi.h], [lo.i, lo.l],
+                  [P.ps[P.ps.length - 1].i, c]].forEach(([i, p]) => {
+                  if (p == null) return;
+                  g.moveTo(tlX(i) - 8, Y(p));
+                  g.lineTo(tlX(i) + 8, Y(p));
+                });
+                g.stroke();
+              } else {
+                /* the wick, its high and low capped with a dash */
+                const yh = Y(hi.h),
+                  yl = Y(lo.l);
+                g.lineWidth = 1;
+                g.beginPath();
+                g.moveTo(cx0 - 1, yh);
+                g.lineTo(cx0 - 1, yl);
+                g.stroke();
+                g.lineWidth = 2;
+                g.beginPath();
+                g.moveTo(cx0 - 7, yh);
+                g.lineTo(cx0 + 5, yh);
+                g.moveTo(cx0 - 7, yl);
+                g.lineTo(cx0 + 5, yl);
+                g.stroke();
+                const yo = Y(Math.max(o, c)),
+                  yc = Y(Math.min(o, c));
+                if (o != null)
+                  g.fillRect(cx0 - 4, yo, 6, Math.max(1, yc - yo));
+              }
             }
             /* the delta's normal curve, left of the axis */
             const dc = dCurve(P, vw, sp, kv, vf, exp);
@@ -5013,9 +5032,21 @@
                the curve stronger, the lead wing's empty part blue
                (closed volume, as BF), the volume past the curve
                grey (log scale) */
-            const tlW = (sd) => (sd > 0 ? 0.4 : 0.25) * colW,
-              tlX = (a) => cx0 - lmK * colW + 3 + (Math.min(47, a) + 0.5) /
-                48 * ((1 + lmK) * colW - 0.4 * colW - 40);
+            /* the volume of rows out of every P Bell (3 sigma): grey,
+               at the row's own age, a P curve's width then log */
+            if (vpTL) {
+              const sg = vf / 1.2816, w = tlW(1), lg = 0.15 * colW,
+                pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1);
+              g.fillStyle = "rgba(67,70,81,.35)";
+              if (pk > 0) vw.rw.forEach((v, r) => {
+                const c = (r + 0.5) * P.step, q = P.rows.get(r),
+                  x = (v / pk) * w, yT = Y((r + 1) * P.step);
+                if (sp.some((S) => Math.abs(c - S.px) <= 3 * sg)) return;
+                g.fillRect(tlX(q && q.length ? rowAge(q) : 47), yT,
+                  x <= w ? x : w + lg * Math.log1p((x - w) / lg),
+                  Y(r * P.step) - yT);
+              });
+            }
             if (vpTL) rk.forEach(([a, , px, mv, X, sd]) => {
               const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd),
                 st = P.step, r0 = Math.floor(px / st),
