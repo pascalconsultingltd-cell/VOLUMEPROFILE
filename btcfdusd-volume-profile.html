@@ -4783,17 +4783,22 @@
               const hi = P.ps.reduce((a, q) => q.h > a.h ? q : a),
                 lo = P.ps.reduce((a, q) => q.l < a.l ? q : a);
               if (vpTL) {
-                /* TL: big dashes at the day's open, high, low and
-                   close (today: live), each at its time */
-                g.lineWidth = 4;
+                /* TL: the bells within the day's candle, as wide as
+                   the room and see-through: wick high to low in its
+                   middle, body open to close (today: live) */
+                const xl = cx0 - lmK * colW + 3,
+                  wd = (1 + lmK) * colW - 8,
+                  yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
+                g.globalAlpha = 0.3;
+                g.lineWidth = 1;
                 g.beginPath();
-                [[0, o], [hi.i, hi.h], [lo.i, lo.l],
-                  [P.ps[P.ps.length - 1].i, c]].forEach(([i, p]) => {
-                  if (p == null) return;
-                  g.moveTo(tlX(i) - 8, Y(p));
-                  g.lineTo(tlX(i) + 8, Y(p));
-                });
+                g.moveTo(xl + wd / 2, Y(hi.h));
+                g.lineTo(xl + wd / 2, Y(lo.l));
+                if (o != null) g.rect(xl, yo, wd, Math.max(1, yc - yo));
                 g.stroke();
+                g.globalAlpha = 0.07;
+                if (o != null) g.fillRect(xl, yo, wd, Math.max(1, yc - yo));
+                g.globalAlpha = 1;
               } else {
                 /* the wick, its high and low capped with a dash */
                 const yh = Y(hi.h),
