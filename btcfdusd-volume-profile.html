@@ -4784,17 +4784,21 @@
                 lo = P.ps.reduce((a, q) => q.l < a.l ? q : a);
               if (vpTL) {
                 /* TL: the bells within the day's candle, as wide as
-                   the room and see-through: wick high to low in its
-                   middle, body open to close (today: live) */
+                   the room and see-through: body open to close
+                   (today: live), wicks from it to the high and low */
                 const xl = cx0 - lmK * colW + 3,
                   wd = (1 + lmK) * colW - 8,
                   yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
-                g.globalAlpha = 0.3;
-                g.lineWidth = 1;
+                g.globalAlpha = 0.6;
+                g.lineWidth = 2;
                 g.beginPath();
                 g.moveTo(xl + wd / 2, Y(hi.h));
-                g.lineTo(xl + wd / 2, Y(lo.l));
-                if (o != null) g.rect(xl, yo, wd, Math.max(1, yc - yo));
+                g.lineTo(xl + wd / 2, o != null ? yo : Y(lo.l));
+                if (o != null) {
+                  g.moveTo(xl + wd / 2, yc);
+                  g.lineTo(xl + wd / 2, Y(lo.l));
+                  g.rect(xl, yo, wd, Math.max(1, yc - yo));
+                }
                 g.stroke();
                 g.globalAlpha = 0.07;
                 if (o != null) g.fillRect(xl, yo, wd, Math.max(1, yc - yo));
