@@ -5025,7 +5025,8 @@
             /* TL: the bells within the day's candle, see-through:
                from the leftmost bell's axis to the rightmost bell's
                tip, body open to close (today: live), wicks from it
-               to the high and low */
+               to the high and low on its left edge, where the
+               volume starts (tlM) */
             if (vpTL && tlC) {
               const [o, c, h, l] = tlC,
                 xl = rk.length ? Math.min(...rk.map((e) => tlX(e[0])))
@@ -5033,17 +5034,17 @@
                 xr = rk.length ? Math.max(...rk.map((e) =>
                   tlX(e[0]) + tlW(e[5]))) : cx0 + colW - 5,
                 yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
-              tlM = (xl + xr) / 2;
+              tlM = xl;
               g.strokeStyle = g.fillStyle = o != null && c < o
                 ? "#000" : "#089981";
               g.globalAlpha = 0.6;
               g.lineWidth = 2;
               g.beginPath();
-              g.moveTo((xl + xr) / 2, Y(h));
-              g.lineTo((xl + xr) / 2, o != null ? yo : Y(l));
+              g.moveTo(xl, Y(h));
+              g.lineTo(xl, o != null ? yo : Y(l));
               if (o != null) {
-                g.moveTo((xl + xr) / 2, yc);
-                g.lineTo((xl + xr) / 2, Y(l));
+                g.moveTo(xl, yc);
+                g.lineTo(xl, Y(l));
                 g.rect(xl, yo, xr - xl, Math.max(1, yc - yo));
               }
               g.stroke();
@@ -5052,7 +5053,7 @@
               g.globalAlpha = 1;
             }
             /* the day's volume, every row: grey, from the candle's
-               middle (the wicks' line), a P curve's width (a bell's
+               left edge (the wicks' line), a P curve's width (a bell's
                peak row) then log */
             if (vpTL && tlM != null) {
               const sg = vf / 1.2816, w = tlW(1), lg = 0.15 * colW,
