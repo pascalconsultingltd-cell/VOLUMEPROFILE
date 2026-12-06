@@ -487,7 +487,7 @@
               ><button
                 id="tlTog"
                 class="a"
-                title="Timeline: each bell on its own axis at its time (the mean time of its row), the day's room as 24 hours"
+                title="Timeline: each bell on its own axis by its time (the mean time of its row), oldest left, newest right, over the day's volume and candle"
               >
                 TL
               </button
@@ -4759,11 +4759,19 @@
                body open to close (today: live), green up, black
                down; rk = the P's and D's ages (rank written at the
                end) */
-            let tlC, tlM;
+            /* TL: tlW = a bell's curve width; tlX = its axis, the
+               day's bells from the oldest (the room's left) to the
+               newest (its tip, dot and number end at the right) */
+            let tlC, tlM, tlR;
             const rk = [],
-              tlW = (sd) => (sd > 0 ? 0.4 : 0.25) * colW,
-              tlX = (a) => cx0 - lmK * colW + 3 + (Math.min(47, a) + 0.5) /
-                48 * ((1 + lmK) * colW - 0.4 * colW - 40);
+              tlW = (sd) => (sd > 0 ? 0.5 : 0.32) * colW,
+              tlX = (a) => {
+                tlR = tlR || [Math.min(...rk.map((e) => e[0])),
+                  Math.max(...rk.map((e) => e[0]))];
+                return cx0 - lmK * colW + 3 + (tlR[1] > tlR[0]
+                  ? (Math.min(tlR[1], a) - tlR[0]) / (tlR[1] - tlR[0]) : 0) *
+                  ((1 + lmK) * colW - 0.5 * colW - 46);
+              };
             {
               /* its first / last 15m candle, by binary search */
               const at = (t) => {
@@ -5015,10 +5023,10 @@
               /* its vipocs: black lines to the curve */
               drawPs(P, sp, cx0, (S) => cX(Math.floor(S.px / P.step)));
             }
-            /* TL: the room as the day's 24 hours; each bell's own
-               normal curve (1 vol = its 80% band) from an axis at its
-               age, in its number's colour; D's smaller and dashed.
-               tlX = a bell's axis, tlW = its curve's width. On its
+            /* TL: each bell's own normal curve (1 vol = its 80%
+               band) from an axis at its age (oldest left, newest
+               right), in its number's colour; D's smaller and
+               dashed. On its
                rows (those nearest it, 3 sigma): the filled share of
                the curve stronger, the lead wing's empty part blue
                (closed volume, as BF) */
@@ -5222,10 +5230,9 @@
             const cut = P.cx0 < 4 || P.cx0 + colW > tR + 1;
             /* no legend for empty (future) days either */
             if (!P.show || cut || P.poc == null) return;
-            /* TL: the strip is the bells' time axis, over the room */
+            /* TL: the strip over the room */
             const sx = vpTL ? P.cx0 - lmK * colW + 3 : P.cx0,
-              sw = vpTL ? ((1 + lmK) * colW - 0.4 * colW - 40) * 21 / 24
-                : colW,
+              sw = vpTL ? ((1 + lmK) * colW - 6) * 21 / 24 : colW,
               gr = g.createLinearGradient(sx, 0, sx + sw, 0);
             STOPS.forEach(([h, c]) =>
               gr.addColorStop(h / 21, `rgb(${c})`),
