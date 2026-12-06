@@ -4649,8 +4649,8 @@
             loadAggr(P.dS);
             loadUsdt(P.dS);
             /* one scale for every day: today's row median fills
-               a column and a half (a lone bell: ~2/3 of it); a
-               busier row is cut at the column edge */
+               a column and a half (a lone bell: ~2/3 of it); the
+               surplus past a D curve shortens on a log scale */
             const vw = vwOf(P.dS, P.step),
               rm = rowMedOf(dayOf(NOW())),
               vs = vw && rm > 0 ? (1.5 * (colW - 2)) / rm : 0,
@@ -4864,6 +4864,31 @@
                their curve; rows out of any D (under D_MIN) grey;
                Miss: the missing part from the axis, the bar after */
             const dp = dc.dp || new Map(),
+              /* a bar past its D curve (or out of any D): the part
+                 past it on a log scale, S ln(1 + px / S), S the
+                 largest that keeps the day's bars in their room
+                 (0: all fit as they are); dX = a bar's length */
+              dcx = (r) => (dc.get(r) || 0) * kv * vs,
+              fitS = (S) => {
+                for (const [r, q] of dp) {
+                  const c = dcx(r), e = q * vs - c;
+                  if (e > 0 && c + (S ? S * Math.log1p(e / S) : e) >
+                    lmK * colW - 4) return false;
+                }
+                return true;
+              };
+            let lgS = 0;
+            if (!fitS(0)) {
+              let a = 0.5, b = lmK * colW;
+              for (let i = 0; i < 20; i++)
+                fitS((a + b) / 2) ? (a = (a + b) / 2) : (b = (a + b) / 2);
+              lgS = a;
+            }
+            const dX = (q, r) => {
+                const c = dcx(r), e = q * vs - c;
+                return e > 0 && lgS ? c + lgS * Math.log1p(e / lgS)
+                  : q * vs;
+              },
               dMiss = (v, r) =>
                 Math.max(0, v * kv - (dp.get(r) || 0));
             shade(-1, dc, (v, r) =>
@@ -4872,7 +4897,7 @@
             /* grey: delta out of any D Bell (whole bar), and the
                part of a bar past its D Bell's curve (the extra) */
             dp.forEach((q, r) => {
-              const x = xLf(q * vs),
+              const x = xLf(dX(q, r)),
                 xc = dc.has(r) ? xLf((dc.get(r) || 0) * kv * vs)
                   : cx0 - 2,
                 yT = Y((r + 1) * P.step);
@@ -5031,7 +5056,7 @@
             g.lineWidth = 3;
             g.beginPath();
             new Set([...dc.keys(), ...dp.keys()]).forEach((r) => {
-              if (xLf(Math.max((dp.get(r) || 0) * vs,
+              if (xLf(Math.max(dX(dp.get(r) || 0, r),
                 (dc.get(r) || 0) * kv * vs)) >= xL) return;
               const x = Math.max(xL, xLf((dc.get(r) || 0) * kv * vs));
               g.moveTo(x, Y((r + 1) * P.step));
