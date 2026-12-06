@@ -393,6 +393,21 @@
       body.t15 #mx {
         display: none;
       }
+      /* futures panes (OI, TD) under the main chart */
+      .subp {
+        display: none;
+        position: relative;
+        height: 90px;
+        border-top: 1px solid var(--line);
+      }
+      .subp.on {
+        display: block;
+      }
+      body[data-full="tpo"] .subp,
+      body[data-full="pc"] .subp,
+      body.t15 .subp {
+        display: none;
+      }
       main {
         user-select: none;
         flex: 1;
@@ -544,6 +559,24 @@
                     A3
                   </button></span
                 ></span
+              ><span class="ttl"
+                ><span class="lbl">Futures</span
+                ><span class="box"
+                  ><button
+                    id="oiTog"
+                    class="a"
+                    title="Open interest, BTCUSDT perpetual (BTC), under the chart"
+                  >
+                    OI
+                  </button>
+                  <button
+                    id="tdTog"
+                    class="a"
+                    title="Taker delta, BTCUSDT perpetual: taker buys - taker sells per candle (BTC), under the chart"
+                  >
+                    TD
+                  </button></span
+                ></span
               ></span
             ></span
           ></span
@@ -553,6 +586,8 @@
     <div id="info"></div>
     <div id="vpPane"><canvas id="cvp"></canvas></div>
     <main><canvas id="c"></canvas></main>
+    <div id="oiPane" class="subp on"><canvas id="coi"></canvas></div>
+    <div id="tdPane" class="subp on"><canvas id="ctd"></canvas></div>
     <div id="toast"></div>
     <div id="alBox" hidden>
       <button onclick="alBox.hidden = true">✕</button>
@@ -814,6 +849,196 @@
         "wss://stream.binance.com:9443",
         "wss://data-stream.binance.vision",
       ];
+      /* futures (BTCUSDT perpetual), loaded only while shown: open
+         interest (5m history, 30 days at most, then live) and taker
+         delta (taker buys - sells per kline: 5m, 1m for the 15s) */
+      const FAPI = "https://fapi.binance.com",
+        fSer = (path, row, lim) => ({ m: new Map(), path, row, lim,
+          lo: Infinity, hi: 0, end: false, busy: false }),
+        fOI = fSer("/futures/data/openInterestHist?symbol=BTCUSDT&period=5m",
+          (r) => [+r.timestamp, +r.sumOpenInterest], 500),
+        fKl = (iv) => fSer("/fapi/v1/klines?symbol=BTCUSDT&interval=" + iv,
+          (r) => [r[0], 2 * r[9] - r[5]], 1500),
+        fTD = { "5m": fKl("5m"), "1m": fKl("1m") };
+      /* oiNow: the live open interest [time, BTC] */
+      let oiNow = null,
+        fTick = 0,
+        oiTry = 0;
+      /* a page: the latest n, or the n ending at end (older) */
+      async function fLoad(S, n, end) {
+        if (S.busy) return;
+        S.busy = true;
+        try {
+          const j = await fj(FAPI + S.path + "&limit=" + n +
+            (end ? "&endTime=" + end : ""));
+          if (Array.isArray(j)) {
+            j.forEach((r) => {
+              const [t, v] = S.row(r);
+              S.m.set(t, v);
+              S.lo = Math.min(S.lo, t);
+              S.hi = Math.max(S.hi, t);
+            });
+            if (end && j.length < n) S.end = true;
+            schedule();
+          } else if (end) S.end = true;
+        } catch (e) {}
+        S.busy = false;
+      }
+      /* each 5s: the latest klines; the live OI each 20s, its 5m
+         history when a new point is due */
+      function futTick() {
+        if (document.hidden || !(showOI || showTD)) return;
+        const now = Date.now(),
+          need = (S, ms) => S.hi
+            ? Math.min(S.lim, Math.ceil((now - S.hi) / ms) + 1) : S.lim;
+        if (showTD) {
+          const iv = TF === "5m" ? "5m" : "1m";
+          fLoad(fTD[iv], need(fTD[iv], iv === "5m" ? 3e5 : 6e4));
+        }
+        if (!showOI) return;
+        if (fTick++ % 4 === 0)
+          fj(FAPI + "/fapi/v1/openInterest?symbol=BTCUSDT").then((j) => {
+            if (!j || !j.openInterest) return;
+            oiNow = [j.time, +j.openInterest];
+            schedule();
+          }).catch(() => {});
+        if (now - fOI.hi > 3e5 && now - oiTry > 2e4) {
+          oiTry = now;
+          fLoad(fOI, need(fOI, 3e5));
+        }
+      }
+      /* the futures panes, on the main chart's candles (geo): a
+         candle spans [t, t + cMs), a line-break brick from the
+         brick before it */
+      function drawSubs(geo, v, hover, mode) {
+        if (!v || !geo || !(showOI || showTD)) return;
+        const five = TF === "5m",
+          cMs = five ? 3e5 : 15000,
+          kMs = five ? 3e5 : 6e4,
+          kS = fTD[five ? "5m" : "1m"],
+          /* replay: nothing after RT */
+          lim = RT != null ? RT : Infinity,
+          G = geo.filter((o) => o.c.t < lim),
+          span = (i) => [mode === "lb"
+            ? (i ? G[i - 1].c.t : G[i].c.t - cMs) + cMs : G[i].c.t,
+            G[i].c.t + cMs],
+          /* delta: each kline's share inside the span */
+          td = (i) => {
+            const [a, b] = span(i);
+            let s = 0,
+              n = 0;
+            for (let k = Math.floor(a / kMs) * kMs; k < b && k < lim;
+              k += kMs) {
+              const d = kS.m.get(k);
+              if (d === undefined) continue;
+              s += (d * (Math.min(b, k + kMs) - Math.max(a, k))) / kMs;
+              n++;
+            }
+            return n ? s : null;
+          },
+          /* OI: the 5m point at the span's end, else the live one */
+          oi = (i) => {
+            const k = Math.floor(Math.min(span(i)[1], lim) / 3e5) * 3e5,
+              x = fOI.m.get(k);
+            return x !== undefined ? x
+              : RT == null && oiNow && k > fOI.hi ? oiNow[1] : null;
+          },
+          /* older pages while the view starts before the loaded part */
+          more = (S) => G.length && S.m.size && !S.end &&
+            G[0].c.t < S.lo && fLoad(S, S.lim, S.lo - 1),
+          pane = (id, title, val, bars) => {
+            const cv = $(id),
+              r = cv.getBoundingClientRect(),
+              d = devicePixelRatio || 1;
+            if (!r.width) return;
+            const cw = Math.round(r.width * d),
+              chh = Math.round(r.height * d);
+            if (cv.width !== cw || cv.height !== chh) {
+              cv.width = cw;
+              cv.height = chh;
+            }
+            const g = cv.getContext("2d"),
+              H = r.height,
+              top = 16,
+              bot = H - 5,
+              pts = G.map((o, i) => ({ o, i, y: val(i) }))
+                .filter((q) => q.y != null);
+            g.setTransform(d, 0, 0, d, 0, 0);
+            g.clearRect(0, 0, r.width, H);
+            g.font = "11px ui-monospace,Menlo,monospace";
+            g.textBaseline = "middle";
+            g.textAlign = "left";
+            g.fillStyle = "#6b7684";
+            if (!pts.length) return void g.fillText(title, v.x0 + 4, 8);
+            let hi = Math.max(...pts.map((q) => q.y)),
+              lo = Math.min(...pts.map((q) => q.y));
+            if (bars) {
+              hi = Math.max(Math.abs(hi), Math.abs(lo)) || 1;
+              lo = -hi;
+            } else if (hi === lo) {
+              hi += 1;
+              lo -= 1;
+            }
+            const Y = (p) => top + ((hi - p) / (hi - lo)) * (bot - top),
+              f = (p) => bars ? (p > 0 ? "+" : "") +
+                p.toFixed(hi < 10 ? 1 : 0) : (p / 1000).toFixed(2) + "k",
+              h = pts.find((q) => q.i === hover),
+              pv = h && pts[pts.indexOf(h) - 1],
+              tag = (y, t, bg, fg) => {
+                g.fillStyle = bg;
+                g.fillRect(v.px0, y - 8, 62, 16);
+                g.fillStyle = fg;
+                g.fillText(t, v.px0 + 5, y);
+              };
+            g.fillText(title + (h && pv && !bars ? "  " +
+              (h.y >= pv.y ? "+" : "") + (h.y - pv.y).toFixed(0) : ""),
+              v.x0 + 4, 8);
+            g.fillText(f(hi), v.px0 + 5, top);
+            g.fillText(f(lo), v.px0 + 5, bot);
+            g.save();
+            g.beginPath();
+            g.rect(v.x0, 0, v.px0 - v.x0, H);
+            g.clip();
+            if (bars) {
+              g.fillStyle = "#b4bdc8";
+              g.fillRect(v.x0, Y(0), v.px0 - v.x0, 1);
+              pts.forEach((q) => {
+                g.fillStyle = q.y >= 0 ? "#089981" : "#e53935";
+                g.fillRect(q.o.x, Math.min(Y(0), Y(q.y)),
+                  Math.max(1, q.o.w - 1), Math.abs(Y(q.y) - Y(0)) || 1);
+              });
+            } else {
+              g.strokeStyle = "#1565c0";
+              g.lineWidth = 1.5;
+              g.beginPath();
+              pts.forEach((q, j) => g[j ? "lineTo" : "moveTo"](
+                q.o.x + q.o.w / 2, Y(q.y)));
+              g.stroke();
+            }
+            if (h) {
+              g.strokeStyle = "rgba(184,134,11,.8)";
+              g.lineWidth = 1;
+              g.setLineDash([4, 4]);
+              g.beginPath();
+              g.moveTo(h.o.x + h.o.w / 2, 0);
+              g.lineTo(h.o.x + h.o.w / 2, H);
+              g.stroke();
+            }
+            g.restore();
+            const L = pts[pts.length - 1];
+            tag(Y(L.y), f(L.y), bars ? L.y >= 0 ? "#089981" : "#e53935"
+              : "#1565c0", "#fff");
+            if (h) tag(Y(h.y), f(h.y), "#ffe58a", "#1a1f26");
+          };
+        if (showOI) {
+          more(fOI);
+          pane("coi", "OI fut (BTC)", oi, false);
+        }
+        if (showTD) {
+          more(kS);
+          pane("ctd", "Taker Δ fut (BTC)", td, true);
+        }
+      }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
        * (TPO profiles), c15 = 15s candles (line-break
@@ -2177,6 +2402,23 @@
         $("invTog").className = vpInv ? "a" : "";
         schedule();
       }
+      /* OI / TD: futures open interest and taker delta panes */
+      let showOI = true,
+        showTD = true;
+      function setShowOI(v) {
+        showOI = !!v;
+        $("oiTog").className = showOI ? "a" : "";
+        $("oiPane").classList.toggle("on", showOI);
+        futTick();
+        schedule();
+      }
+      function setShowTD(v) {
+        showTD = !!v;
+        $("tdTog").className = showTD ? "a" : "";
+        $("tdPane").classList.toggle("on", showTD);
+        futTick();
+        schedule();
+      }
       /* BZ: the bells' blue zones drawn on the PF */
       let showBZ = true;
       function setShowBZ(v) {
@@ -3216,8 +3458,10 @@
            "press Esc" notice; Esc or the icon leaves it */
         function setFull(k) {
           full = k;
-          if (cfg.main && !cfg.vp)
+          if (cfg.main && !cfg.vp) {
             dispatchEvent(new CustomEvent("full", { detail: k }));
+            document.body.dataset.full = k || "";
+          }
           document.body.classList.toggle("fs", !!k);
           requestAnimationFrame(() =>
             charts.forEach((h) => h.size()),
@@ -3277,6 +3521,12 @@
           if (rp) replayIn();
           try {
             drawInner();
+            if (cfg.main && !cfg.vp)
+              try {
+                drawSubs(geo, view, hover, mode);
+              } catch (e) {
+                console.error(e);
+              }
             if (cfg.main) alignHdr();
             if (cfg.main) $("info").style.color = "";
           } catch (e) {
@@ -8166,7 +8416,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 51;
+      const DEFAULTS_VER = 52;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -8197,6 +8447,8 @@
           vpMiss,
           showPB,
           showBZ,
+          showOI,
+          showTD,
           szDepth,
           sscDepth,
           lines: lines.filter(
@@ -8260,6 +8512,11 @@
         /* BZ: new in version 45, on by default */
         if (st.dv >= 45 && typeof st.showBZ === "boolean")
           setShowBZ(st.showBZ);
+        /* OI / TD: new in version 52, on by default */
+        if (st.dv >= 52 && typeof st.showOI === "boolean")
+          setShowOI(st.showOI);
+        if (st.dv >= 52 && typeof st.showTD === "boolean")
+          setShowTD(st.showTD);
         /* SZ: off by default since version 51 */
         if (st.dv >= 51 && typeof st.szDepth === "number")
           setSzDepth(st.szDepth);
@@ -8470,6 +8727,8 @@
       $("missTog").onclick = () => setVpMiss(!vpMiss);
       $("pbTog").onclick = () => setShowPB(!showPB);
       $("bzTog").onclick = () => setShowBZ(!showBZ);
+      $("oiTog").onclick = () => setShowOI(!showOI);
+      $("tdTog").onclick = () => setShowTD(!showTD);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
@@ -8667,6 +8926,8 @@
       loadOrders();
       loadVol();
       connect();
+      futTick();
+      setInterval(futTick, 5000);
       idb.get("k15").then((a) => {
         if (!Array.isArray(a) || !a.length ||
           a[a.length - 1].t < Date.now() - 9 * 864e5) return;
