@@ -479,21 +479,21 @@
               </button
               ><button
                 id="missTog"
-                class="a"
+                class=""
                 title="Missing part from the axis, volume after it"
               >
                 Miss
               </button
               ><button
                 id="pbTog"
-                class="a"
+                class=""
                 title="P Bells: birth to death on the chart"
               >
                 PB
               </button
               ><button
                 id="bzTog"
-                class="a"
+                class=""
                 title="Blue zones (empty lead wings) on the chart"
               >
                 BZ
@@ -556,7 +556,7 @@
                     class="a"
                     title="A (automate, the a command): each leg's (fixed, open, retrace) worst drawdowns toward the mid, 1 to 5 levels (click: up, right click: down)"
                   >
-                    A3
+                    A1
                   </button></span
                 ></span
               ><span class="ttl"
@@ -564,14 +564,14 @@
                 ><span class="box"
                   ><button
                     id="oiTog"
-                    class="a"
+                    class=""
                     title="Open interest, BTCUSDT perpetual (BTC), under the chart"
                   >
                     OI
                   </button>
                   <button
                     id="tdTog"
-                    class="a"
+                    class=""
                     title="Taker delta, BTCUSDT perpetual: taker buys - taker sells per candle (BTC), under the chart"
                   >
                     TD
@@ -586,8 +586,8 @@
     <div id="info"></div>
     <div id="vpPane"><canvas id="cvp"></canvas></div>
     <main><canvas id="c"></canvas></main>
-    <div id="oiPane" class="subp on"><canvas id="coi"></canvas></div>
-    <div id="tdPane" class="subp on"><canvas id="ctd"></canvas></div>
+    <div id="oiPane" class="subp"><canvas id="coi"></canvas></div>
+    <div id="tdPane" class="subp"><canvas id="ctd"></canvas></div>
     <div id="toast"></div>
     <div id="alBox" hidden>
       <button onclick="alBox.hidden = true">✕</button>
@@ -2229,7 +2229,7 @@
           Object.keys(alerts).length ? "a" : "");
       document.getElementById("alClr").onclick = alClear;
       /* arrow next to the price: hide / show the toggles,
-         folded on every load */
+         shown unless saved folded */
       {
         const b = document.getElementById("ctlTog"),
           set = (h) => {
@@ -2239,7 +2239,7 @@
               charts.forEach((c) => c.size()),
             );
           };
-        set(true);
+        set(false);
         b.onclick = () =>
           set(!document.body.classList.contains("noctl"));
       }
@@ -2403,8 +2403,8 @@
         schedule();
       }
       /* OI / TD: futures open interest and taker delta panes */
-      let showOI = true,
-        showTD = true;
+      let showOI = false,
+        showTD = false;
       function setShowOI(v) {
         showOI = !!v;
         $("oiTog").className = showOI ? "a" : "";
@@ -2420,7 +2420,7 @@
         schedule();
       }
       /* BZ: the bells' blue zones drawn on the PF */
-      let showBZ = true;
+      let showBZ = false;
       function setShowBZ(v) {
         showBZ = !!v;
         $("bzTog").className = showBZ ? "a" : "";
@@ -2450,7 +2450,7 @@
         schedule();
       }
       /* SSC (button A): the simple scalp's levels drawn (see sscTree) */
-      let sscDepth = 3;
+      let sscDepth = 1;
       function setSscDepth(v) {
         sscDepth = Math.max(0, Math.min(5, v | 0));
         $("sscTog").className = sscDepth ? "a" : "";
@@ -2458,14 +2458,14 @@
         schedule();
       }
       /* PB: P Bells' births and deaths drawn on the PF */
-      let showPB = true;
+      let showPB = false;
       function setShowPB(v) {
         showPB = !!v;
         $("pbTog").className = showPB ? "a" : "";
         schedule();
       }
       /* Miss: P and D bells, missing part from the axis */
-      let vpMiss = true;
+      let vpMiss = false;
       function setVpMiss(v) {
         vpMiss = !!v;
         $("missTog").className = vpMiss ? "a" : "";
@@ -4649,10 +4649,11 @@
             loadAggr(P.dS);
             loadUsdt(P.dS);
             /* one scale for every day: today's row median fills
-               a column; a busier row is cut at the column edge */
+               a column and a half (a lone bell: ~2/3 of it); a
+               busier row is cut at the column edge */
             const vw = vwOf(P.dS, P.step),
               rm = rowMedOf(dayOf(NOW())),
-              vs = vw && rm > 0 ? (colW - 2) / rm : 0,
+              vs = vw && rm > 0 ? (1.5 * (colW - 2)) / rm : 0,
               uk = usdtK.get(P.dS),
               at = aggrT.get(P.dS),
               z = uk && uk.k[uk.k.length - 1],
@@ -8245,9 +8246,9 @@
           },
           resetView: () => {
             /* main: 1 day (288 5m candles; 15s window as set);
-               VP 5 days; PF all its 3 days (pfN 0) */
+               VP 3 days; PF all its 3 days (pfN 0) */
             N = slotsFor(cfg.N);
-            if (cfg.main) nTpo = 5;
+            if (cfg.main) nTpo = 3;
             off = home();
             ysc = 1;
             ypan = 0;
@@ -8416,7 +8417,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 52;
+      const DEFAULTS_VER = 53;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -8503,25 +8504,25 @@
         /* Inv: off by default since version 42 */
         if (st.dv >= 42 && typeof st.vpInv === "boolean")
           setVpInv(st.vpInv);
-        /* Miss: new in version 41, on by default */
-        if (st.dv >= 41 && typeof st.vpMiss === "boolean")
+        /* Miss: off by default since version 53 */
+        if (st.dv >= 53 && typeof st.vpMiss === "boolean")
           setVpMiss(st.vpMiss);
-        /* PB: new in version 44, on by default */
-        if (st.dv >= 44 && typeof st.showPB === "boolean")
+        /* PB: off by default since version 53 */
+        if (st.dv >= 53 && typeof st.showPB === "boolean")
           setShowPB(st.showPB);
-        /* BZ: new in version 45, on by default */
-        if (st.dv >= 45 && typeof st.showBZ === "boolean")
+        /* BZ: off by default since version 53 */
+        if (st.dv >= 53 && typeof st.showBZ === "boolean")
           setShowBZ(st.showBZ);
-        /* OI / TD: new in version 52, on by default */
-        if (st.dv >= 52 && typeof st.showOI === "boolean")
+        /* OI / TD: off by default since version 53 */
+        if (st.dv >= 53 && typeof st.showOI === "boolean")
           setShowOI(st.showOI);
-        if (st.dv >= 52 && typeof st.showTD === "boolean")
+        if (st.dv >= 53 && typeof st.showTD === "boolean")
           setShowTD(st.showTD);
         /* SZ: off by default since version 51 */
         if (st.dv >= 51 && typeof st.szDepth === "number")
           setSzDepth(st.szDepth);
-        /* SSC: SSC3 by default since version 51 */
-        if (st.dv >= 51 && typeof st.sscDepth === "number")
+        /* SSC: A1 by default since version 53 */
+        if (st.dv >= 53 && typeof st.sscDepth === "number")
           setSscDepth(st.sscDepth);
         /*
          * A reload keeps drawings, settings and the layout saved
@@ -8539,7 +8540,8 @@
         const w = st.win;
         if (w && w.w > 0) setMiniBox(w);
         if (w && w.hidden) mini.style.display = "none";
-        if (st.ctl) $("ctlTog").click();
+        /* the toggles: shown by default since version 53 */
+        if (st.dv >= 53 && st.ctl === false) $("ctlTog").click();
         schedule();
       }
       addEventListener("keydown", (e) => {
