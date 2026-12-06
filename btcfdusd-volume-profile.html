@@ -4759,6 +4759,7 @@
                body open to close (today: live), green up, black
                down; rk = the P's and D's ages (rank written at the
                end) */
+            let tlC;
             const rk = [],
               tlW = (sd) => (sd > 0 ? 0.4 : 0.25) * colW,
               tlX = (a) => cx0 - lmK * colW + 3 + (Math.min(47, a) + 0.5) /
@@ -4783,26 +4784,7 @@
               const hi = P.ps.reduce((a, q) => q.h > a.h ? q : a),
                 lo = P.ps.reduce((a, q) => q.l < a.l ? q : a);
               if (vpTL) {
-                /* TL: the bells within the day's candle, as wide as
-                   the room and see-through: body open to close
-                   (today: live), wicks from it to the high and low */
-                const xl = cx0 - lmK * colW + 3,
-                  wd = (1 + lmK) * colW - 8,
-                  yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
-                g.globalAlpha = 0.6;
-                g.lineWidth = 2;
-                g.beginPath();
-                g.moveTo(xl + wd / 2, Y(hi.h));
-                g.lineTo(xl + wd / 2, o != null ? yo : Y(lo.l));
-                if (o != null) {
-                  g.moveTo(xl + wd / 2, yc);
-                  g.lineTo(xl + wd / 2, Y(lo.l));
-                  g.rect(xl, yo, wd, Math.max(1, yc - yo));
-                }
-                g.stroke();
-                g.globalAlpha = 0.07;
-                if (o != null) g.fillRect(xl, yo, wd, Math.max(1, yc - yo));
-                g.globalAlpha = 1;
+                tlC = [o, c, hi.h, lo.l];
               } else {
                 /* the wick, its high and low capped with a dash */
                 const yh = Y(hi.h),
@@ -5041,6 +5023,34 @@
                the curve stronger, the lead wing's empty part blue
                (closed volume, as BF), the volume past the curve
                grey (log scale) */
+            /* TL: the bells within the day's candle, see-through:
+               from the leftmost bell's axis to the rightmost bell's
+               tip, body open to close (today: live), wicks from it
+               to the high and low */
+            if (vpTL && tlC) {
+              const [o, c, h, l] = tlC,
+                xl = rk.length ? Math.min(...rk.map((e) => tlX(e[0])))
+                  : cx0 - lmK * colW + 3,
+                xr = rk.length ? Math.max(...rk.map((e) =>
+                  tlX(e[0]) + tlW(e[5]))) : cx0 + colW - 5,
+                yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
+              g.strokeStyle = g.fillStyle = o != null && c < o
+                ? "#000" : "#089981";
+              g.globalAlpha = 0.6;
+              g.lineWidth = 2;
+              g.beginPath();
+              g.moveTo((xl + xr) / 2, Y(h));
+              g.lineTo((xl + xr) / 2, o != null ? yo : Y(l));
+              if (o != null) {
+                g.moveTo((xl + xr) / 2, yc);
+                g.lineTo((xl + xr) / 2, Y(l));
+                g.rect(xl, yo, xr - xl, Math.max(1, yc - yo));
+              }
+              g.stroke();
+              g.globalAlpha = 0.07;
+              if (o != null) g.fillRect(xl, yo, xr - xl, Math.max(1, yc - yo));
+              g.globalAlpha = 1;
+            }
             /* the volume of rows out of every P Bell (3 sigma): grey,
                at the row's own age, a P curve's width then log */
             if (vpTL) {
