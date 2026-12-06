@@ -5188,18 +5188,11 @@
               rkMv.set(P.dS, rk[rk.length - 1][3]);
               if (pm && rk[0][3] && pm !== rk[0][3] && tlC) {
                 const x = (vpTL ? tlM ?? cx0 : cx0) + (vpTL ? 3 : -1),
-                  y = Math.max(top + 10, Y(tlC[2]) - 16),
-                  gr = g.createRadialGradient(x - 2, y - 2, 1, x, y, 8);
-                gr.addColorStop(0, "#fff6c2");
-                gr.addColorStop(0.55, "#f2c21a");
-                gr.addColorStop(1, "#b8860b");
+                  y = Math.max(top + 10, Y(tlC[2]) - 16);
                 g.beginPath();
                 g.arc(x, y, 7, 0, 2 * Math.PI);
-                g.fillStyle = gr;
+                g.fillStyle = "#f2c21a";
                 g.fill();
-                g.lineWidth = 1;
-                g.strokeStyle = "#8a6508";
-                g.stroke();
               }
             }
             g.restore();
