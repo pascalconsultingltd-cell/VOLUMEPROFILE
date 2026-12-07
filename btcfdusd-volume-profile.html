@@ -427,6 +427,17 @@
         cursor: ns-resize;
         touch-action: none;
       }
+      /* a pane's axis: drag to rescale */
+      .sax {
+        position: absolute;
+        right: 0;
+        top: 6px;
+        bottom: 0;
+        width: var(--axw, 62px);
+        z-index: 1;
+        cursor: ns-resize;
+        touch-action: none;
+      }
       .sgrip::after {
         content: "";
         position: absolute;
@@ -1047,7 +1058,8 @@
           /* older pages while the view starts before the loaded part */
           more = (S, back = 0) => G.length && S.m.size && !S.end &&
             G[0].c.t - back < S.lo && fLoad(S, S.lim, S.lo - 1),
-          cL = $("c").getBoundingClientRect().left,
+          cR = $("c").getBoundingClientRect(),
+          cL = cR.left,
           pane = (id, val, bars, pct) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
@@ -1083,6 +1095,11 @@
               hi += 1;
               lo -= 1;
             }
+            /* the axis drag: the scale stretched about its middle */
+            const z = paneZ[cv.parentNode.id] || 1,
+              zm = (hi + lo) / 2;
+            hi = zm + (hi - zm) * z;
+            lo = zm - (zm - lo) * z;
             const Y = (p) => top + ((hi - p) / (hi - lo)) * (bot - top),
               f = (p) => pct ? p.toFixed(1) + "%"
                 : bars ? (p > 0 ? "+" : "") +
@@ -1136,6 +1153,10 @@
               : "#1565c0", "#fff");
             if (h) tag(Y(h.y), f(h.y), "#ffe58a", "#1a1f26");
           };
+        if (subAx !== cR.width - v.px0) {
+          subAx = cR.width - v.px0;
+          $("subs").style.setProperty("--axw", subAx - 2 + "px");
+        }
         if (showOI) {
           more(fOI);
           pane("coi", oi, false);
@@ -2519,7 +2540,10 @@
         showTD = false,
         showTO = true,
         toSig = "",
-        subLeft = -1;
+        subLeft = -1,
+        subAx = -1;
+      /* paneZ: a pane's scale factor from its axis drag (1 = fit) */
+      const paneZ = {};
       const toM = new Map();
       function setShowTO(v) {
         showTO = !!v;
@@ -9075,6 +9099,12 @@
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
       $("toTog").onclick = () => setShowTO(!showTO);
+      /* the wheel over the panes zooms the time like on the chart */
+      $("subs").addEventListener("wheel", (e) => {
+        e.preventDefault();
+        $("c").dispatchEvent(new WheelEvent("wheel",
+          { deltaY: e.deltaY, clientX: e.clientX, cancelable: true }));
+      }, { passive: false });
       /* the strip over a pane: drag to resize it (40 to 500 px) */
       document.querySelectorAll(".subp").forEach((p) => {
         const gp = p.appendChild(document.createElement("div"));
@@ -9089,6 +9119,25 @@
             schedule();
           };
           gp.onpointerup = () => (gp.onpointermove = null);
+        };
+        /* its axis: drag down to squeeze the scale, up to stretch
+           it; double click = fit again */
+        const ax = p.appendChild(document.createElement("div"));
+        ax.className = "sax";
+        ax.onpointerdown = (e) => {
+          const y0 = e.clientY,
+            z0 = paneZ[p.id] || 1;
+          ax.setPointerCapture(e.pointerId);
+          ax.onpointermove = (m) => {
+            paneZ[p.id] = Math.max(0.05, Math.min(20,
+              z0 * Math.exp((m.clientY - y0) / 80)));
+            schedule();
+          };
+          ax.onpointerup = () => (ax.onpointermove = null);
+        };
+        ax.ondblclick = () => {
+          delete paneZ[p.id];
+          schedule();
         };
       });
       $("iTog").onclick = () => setShowI(!showI);
