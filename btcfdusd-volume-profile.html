@@ -583,6 +583,15 @@
                   >
                     TD
                   </button></span
+                ><span class="lbl">a</span
+                ><span class="box"
+                  ><button
+                    id="apTog"
+                    class="a"
+                    title="a replayed from each start time to the day's end: its PnL (FDUSD at 30 mBTC), under the chart. From areplay.js (a_replay.py)"
+                  >
+                    AP
+                  </button></span
                 ></span
               ></span
             ></span
@@ -595,6 +604,7 @@
     <main><canvas id="c"></canvas></main>
     <div id="oiPane" class="subp"><canvas id="coi"></canvas></div>
     <div id="tdPane" class="subp"><canvas id="ctd"></canvas></div>
+    <div id="apPane" class="subp"><canvas id="cap"></canvas></div>
     <div id="toast"></div>
     <div id="alBox" hidden>
       <button onclick="alBox.hidden = true">✕</button>
@@ -918,7 +928,7 @@
          candle spans [t, t + cMs), a line-break brick from the
          brick before it */
       function drawSubs(geo, v, hover, mode) {
-        if (!v || !geo || !(showOI || showTD)) return;
+        if (!v || !geo || !(showOI || showTD || showAP)) return;
         const five = TF === "5m",
           cMs = five ? 3e5 : 15000,
           kMs = five ? 3e5 : 6e4,
@@ -949,6 +959,11 @@
               x = fOI.m.get(k);
             return x !== undefined ? x
               : RT == null && oiNow && k > fOI.hi ? oiNow[1] : null;
+          },
+          /* AP: a started at the span's 5m bar */
+          ap = (i) => {
+            const x = apM.get(Math.floor(span(i)[0] / 3e5) * 3e5);
+            return x === undefined ? null : x;
           },
           /* older pages while the view starts before the loaded part */
           more = (S) => G.length && S.m.size && !S.end &&
@@ -1045,6 +1060,9 @@
           more(kS);
           pane("ctd", "Taker Δ fut (BTC)", td, true);
         }
+        if (showAP && apM.size)
+          pane("cap", "a PnL by start time, to the day's end (FDUSD)",
+            ap, true);
       }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
@@ -2622,6 +2640,31 @@
         };
         s.onerror = () => next(false);
         s.src = "orders.js?t=" + Date.now();
+        document.head.appendChild(s);
+      }
+      /* AP: a's PnL by start time (apM: start ms -> FDUSD at 30 mBTC)
+         from areplay.js, written by a_replay.py; read again every
+         10 min; absent (office, phone) = no pane */
+      let showAP = true;
+      const apM = new Map();
+      function setShowAP(v) {
+        showAP = !!v;
+        $("apTog").className = showAP ? "a" : "";
+        $("apPane").classList.toggle("on", showAP && apM.size > 0);
+        schedule();
+      }
+      function loadAP() {
+        const s = document.createElement("script");
+        s.onload = s.onerror = () => {
+          s.remove();
+          Object.entries(window.AREPLAY || {}).forEach(([d, r]) => {
+            const t = Date.parse(d + "T00:00Z");
+            r.forEach(([m, x]) => apM.set(t + m * 6e4, x));
+          });
+          setShowAP(showAP);
+          setTimeout(loadAP, 600000);
+        };
+        s.src = "areplay.js?t=" + Date.now();
         document.head.appendChild(s);
       }
       /*
@@ -8590,7 +8633,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 54;
+      const DEFAULTS_VER = 55;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -8623,6 +8666,7 @@
           showPB,
           showBZ,
           showOI,
+          showAP,
           showTD,
           szDepth,
           sscDepth,
@@ -8695,6 +8739,9 @@
           setShowOI(st.showOI);
         if (st.dv >= 53 && typeof st.showTD === "boolean")
           setShowTD(st.showTD);
+        /* AP: on by default since version 55 */
+        if (st.dv >= 55 && typeof st.showAP === "boolean")
+          setShowAP(st.showAP);
         /* SZ: off by default since version 51 */
         if (st.dv >= 51 && typeof st.szDepth === "number")
           setSzDepth(st.szDepth);
@@ -8708,9 +8755,9 @@
          * toggles unfolded; zoom, pan and price scale start from
          * their default (Alt+R resets the layout).
          */
-        /* TPO days: back to 3 in version 24 */
+        /* VP days: always 3 on a fresh page, whatever was saved */
         const keep = (s) =>
-          s && { TF: s.TF, nTpo: st.dv >= 24 ? s.nTpo : 3, mode: s.mode,
+          s && { TF: s.TF, mode: s.mode,
             N: s.N, tpoFrac: s.tpoFrac, pcPx: s.pcPx, full: s.full };
         mainChart.setState(keep(st.main));
         miniChart.setState(keep(st.mini));
@@ -8909,6 +8956,7 @@
       $("bzTog").onclick = () => setShowBZ(!showBZ);
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
+      $("apTog").onclick = () => setShowAP(!showAP);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
@@ -9105,6 +9153,7 @@
         navigator.serviceWorker.register("sw.js").catch(() => {});
       loadOrders();
       loadVol();
+      loadAP();
       connect();
       futTick();
       setInterval(futTick, 5000);
