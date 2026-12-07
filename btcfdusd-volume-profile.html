@@ -1051,16 +1051,16 @@
             return x;
           },
           /* I: the indicator of the span's 5m bar */
-          ind = (i) => {
+          ind = (k) => (i) => {
             const x = indM.get(Math.floor(span(i)[0] / 3e5) * 3e5);
-            return x === undefined ? null : x;
+            return x === undefined || x[k] === undefined ? null : x[k];
           },
           /* older pages while the view starts before the loaded part */
           more = (S, back = 0) => G.length && S.m.size && !S.end &&
             G[0].c.t - back < S.lo && fLoad(S, S.lim, S.lo - 1),
           cR = $("c").getBoundingClientRect(),
           cL = cR.left,
-          pane = (id, val, bars, pct) => {
+          pane = (id, val, bars, pct, lines = []) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1078,7 +1078,11 @@
               /* x as on the main canvas */
               ox = r.left - cL,
               pts = G.map((o, i) => ({ o, i, y: val(i) }))
-                .filter((q) => q.y != null);
+                .filter((q) => q.y != null),
+              /* more curves on the same scale: [value, colour] */
+              ls = lines.map(([f, c]) => ({ c, p: G.map((o, i) =>
+                ({ o, i, y: f(i) })).filter((q) => q.y != null) })),
+              all = pts.concat(...ls.map((l) => l.p));
             g.setTransform(d, 0, 0, d, -ox * d, 0);
             g.clearRect(ox, 0, r.width, H);
             g.font = "11px ui-monospace,Menlo,monospace";
@@ -1086,8 +1090,8 @@
             g.textAlign = "left";
             g.fillStyle = "#6b7684";
             if (!pts.length) return;
-            let hi = Math.max(...pts.map((q) => q.y)),
-              lo = Math.min(...pts.map((q) => q.y));
+            let hi = Math.max(...all.map((q) => q.y)),
+              lo = Math.min(...all.map((q) => q.y));
             if (bars) {
               hi = Math.max(Math.abs(hi), Math.abs(lo)) || 1;
               lo = -hi;
@@ -1138,6 +1142,15 @@
                 q.o.x + q.o.w / 2, Y(q.y)));
               g.stroke();
             }
+            ls.forEach((l) => {
+              g.strokeStyle = l.c;
+              g.lineWidth = 1.2;
+              g.beginPath();
+              /* a gap in the data breaks the line */
+              l.p.forEach((q, j) => g[j && q.i - l.p[j - 1].i === 1
+                ? "lineTo" : "moveTo"](q.o.x + q.o.w / 2, Y(q.y)));
+              g.stroke();
+            });
             if (h) {
               g.strokeStyle = "rgba(184,134,11,.8)";
               g.lineWidth = 1;
@@ -1151,7 +1164,13 @@
             const L = pts[pts.length - 1];
             tag(Y(L.y), f(L.y), bars ? L.y >= 0 ? "#089981" : "#e53935"
               : "#1565c0", "#fff");
-            if (h) tag(Y(h.y), f(h.y), "#ffe58a", "#1a1f26");
+            if (h) {
+              ls.forEach((l) => {
+                const q = l.p.find((q) => q.i === hover);
+                if (q) tag(Y(q.y), f(q.y), l.c, "#fff");
+              });
+              tag(Y(h.y), f(h.y), "#ffe58a", "#1a1f26");
+            }
           };
         if (subAx !== cR.width - v.px0) {
           subAx = cR.width - v.px0;
@@ -1170,7 +1189,9 @@
           more(fTD["5m"], 864e5);
           pane("cto", to, false, true);
         }
-        if (showI && indM.size) pane("ci", ind, true);
+        /* I: bars = the value, lines = its lowest and highest */
+        if (showI && indM.size) pane("ci", ind(0), true, false,
+          [[ind(1), "#8e0000"], [ind(2), "#00695c"]]);
       }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
@@ -2764,7 +2785,8 @@
         s.src = "orders.js?t=" + Date.now();
         document.head.appendChild(s);
       }
-      /* I: an indicator per 5m bar (indM: bar ms -> value) from i.js,
+      /* I: an indicator per 5m bar (indM: bar ms -> [value, lowest,
+         highest]) from i.js,
          read again every 10 min; absent = no pane */
       let showI = true;
       const indM = new Map();
@@ -2780,7 +2802,7 @@
           s.remove();
           Object.entries(window.I || {}).forEach(([d, r]) => {
             const t = Date.parse(d + "T00:00Z");
-            r.forEach(([m, x]) => indM.set(t + m * 6e4, x));
+            r.forEach(([m, ...x]) => indM.set(t + m * 6e4, x));
           });
           setShowI(showI);
           setTimeout(loadI, 600000);
