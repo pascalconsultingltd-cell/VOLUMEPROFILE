@@ -590,14 +590,14 @@
                   >
                     TO
                   </button></span
-                ><span class="lbl">a</span
+                ><span class="lbl">i</span
                 ><span class="box"
                   ><button
-                    id="apTog"
+                    id="iTog"
                     class="a"
-                    title="a replayed from each start time to the day's end: its PnL (FDUSD at 30 mBTC), under the chart. From areplay.js (a_replay.py)"
+                    title="i: an indicator per 5m candle, under the chart (from i.js)"
                   >
-                    AP
+                    I
                   </button></span
                 ></span
               ></span
@@ -612,7 +612,7 @@
     <div id="oiPane" class="subp"><canvas id="coi"></canvas></div>
     <div id="tdPane" class="subp"><canvas id="ctd"></canvas></div>
     <div id="toPane" class="subp on"><canvas id="cto"></canvas></div>
-    <div id="apPane" class="subp"><canvas id="cap"></canvas></div>
+    <div id="iPane" class="subp"><canvas id="ci"></canvas></div>
     <div id="toast"></div>
     <div id="alBox" hidden>
       <button onclick="alBox.hidden = true">✕</button>
@@ -936,7 +936,7 @@
          candle spans [t, t + cMs), a line-break brick from the
          brick before it */
       function drawSubs(geo, v, hover, mode) {
-        if (!v || !geo || !(showOI || showTD || showTO || showAP)) return;
+        if (!v || !geo || !(showOI || showTD || showTO || showI)) return;
         const five = TF === "5m",
           cMs = five ? 3e5 : 15000,
           kMs = five ? 3e5 : 6e4,
@@ -982,9 +982,9 @@
               ? d >= 0 ? "#089981" : "#e53935"
               : d >= 0 ? "#9bd8cc" : "#f3a9a7";
           },
-          /* AP: a started at the span's 5m bar */
-          ap = (i) => {
-            const x = apM.get(Math.floor(span(i)[0] / 3e5) * 3e5);
+          /* I: the indicator of the span's 5m bar */
+          ind = (i) => {
+            const x = indM.get(Math.floor(span(i)[0] / 3e5) * 3e5);
             return x === undefined ? null : x;
           },
           /* older pages while the view starts before the loaded part */
@@ -1089,9 +1089,7 @@
           pane("cto", "Taker OI: OI change by taker side (BTC)", to, true,
             toC);
         }
-        if (showAP && apM.size)
-          pane("cap", "a PnL by start time, to the day's end (FDUSD)",
-            ap, true);
+        if (showI && indM.size) pane("ci", "i", ind, true);
       }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
@@ -2679,29 +2677,28 @@
         s.src = "orders.js?t=" + Date.now();
         document.head.appendChild(s);
       }
-      /* AP: a's PnL by start time (apM: start ms -> FDUSD at 30 mBTC)
-         from areplay.js, written by a_replay.py; read again every
-         10 min; absent (office, phone) = no pane */
-      let showAP = true;
-      const apM = new Map();
-      function setShowAP(v) {
-        showAP = !!v;
-        $("apTog").className = showAP ? "a" : "";
-        $("apPane").classList.toggle("on", showAP && apM.size > 0);
+      /* I: an indicator per 5m bar (indM: bar ms -> value) from i.js,
+         read again every 10 min; absent = no pane */
+      let showI = true;
+      const indM = new Map();
+      function setShowI(v) {
+        showI = !!v;
+        $("iTog").className = showI ? "a" : "";
+        $("iPane").classList.toggle("on", showI && indM.size > 0);
         schedule();
       }
-      function loadAP() {
+      function loadI() {
         const s = document.createElement("script");
         s.onload = s.onerror = () => {
           s.remove();
-          Object.entries(window.AREPLAY || {}).forEach(([d, r]) => {
+          Object.entries(window.I || {}).forEach(([d, r]) => {
             const t = Date.parse(d + "T00:00Z");
-            r.forEach(([m, x]) => apM.set(t + m * 6e4, x));
+            r.forEach(([m, x]) => indM.set(t + m * 6e4, x));
           });
-          setShowAP(showAP);
-          setTimeout(loadAP, 600000);
+          setShowI(showI);
+          setTimeout(loadI, 600000);
         };
-        s.src = "areplay.js?t=" + Date.now();
+        s.src = "i.js?t=" + Date.now();
         document.head.appendChild(s);
       }
       /*
@@ -8704,7 +8701,7 @@
           showBZ,
           showOI,
           showTO,
-          showAP,
+          showI,
           showTD,
           szDepth,
           sscDepth,
@@ -8780,9 +8777,9 @@
         /* TO: on by default since version 56 */
         if (st.dv >= 56 && typeof st.showTO === "boolean")
           setShowTO(st.showTO);
-        /* AP: on by default since version 55 */
-        if (st.dv >= 55 && typeof st.showAP === "boolean")
-          setShowAP(st.showAP);
+        /* I: on by default since version 55 */
+        if (st.dv >= 55 && typeof st.showI === "boolean")
+          setShowI(st.showI);
         /* SZ: off by default since version 51 */
         if (st.dv >= 51 && typeof st.szDepth === "number")
           setSzDepth(st.szDepth);
@@ -8998,7 +8995,7 @@
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
       $("toTog").onclick = () => setShowTO(!showTO);
-      $("apTog").onclick = () => setShowAP(!showAP);
+      $("iTog").onclick = () => setShowI(!showI);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
@@ -9195,7 +9192,7 @@
         navigator.serviceWorker.register("sw.js").catch(() => {});
       loadOrders();
       loadVol();
-      loadAP();
+      loadI();
       connect();
       futTick();
       setInterval(futTick, 5000);
