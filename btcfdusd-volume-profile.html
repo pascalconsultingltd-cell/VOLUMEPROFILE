@@ -586,7 +586,7 @@
                   <button
                     id="toTog"
                     class="a"
-                    title="Taker OI: the open interest's change per candle (BTC), coloured by the taker side: green new longs, red new shorts, pale green shorts closing, pale red longs closing"
+                    title="Taker OI: the open interest's change per candle (BTC), on the taker side: up green = takers buy, down red = takers sell; strong = new longs / new shorts, pale = shorts / longs closing"
                   >
                     TO
                   </button></span
@@ -968,19 +968,43 @@
             return x !== undefined ? x
               : RT == null && oiNow && k > fOI.hi ? oiNow[1] : null;
           },
-          /* TO: the OI's change, coloured by the taker side: OI up =
-             new longs (green) or shorts (red), down = shorts (pale
-             green) or longs (pale red) closing */
-          to = (i) => {
+          /* TO: the OI's change, on the taker side: up green = takers
+             buy, down red = takers sell; strong = OI up (new longs,
+             new shorts), pale = OI down (shorts, longs closing) */
+          dOI = (i) => {
             const a = oi(i),
               b = i ? oi(i - 1) : null;
             return a == null || b == null ? null : a - b;
           },
-          toC = (i) => {
-            const d = td(i);
-            return d == null ? "#b4bdc8" : to(i) >= 0
-              ? d >= 0 ? "#089981" : "#e53935"
-              : d >= 0 ? "#9bd8cc" : "#f3a9a7";
+          to = (i) => {
+            const x = dOI(i),
+              d = td(i);
+            return x == null || d == null ? null
+              : (d >= 0 ? 1 : -1) * Math.abs(x);
+          },
+          toC = (i) => td(i) >= 0
+            ? dOI(i) >= 0 ? "#089981" : "#9bd8cc"
+            : dOI(i) >= 0 ? "#e53935" : "#f3a9a7",
+          /* the 24h to the hovered (else last) candle: the OI moved
+             on taker-buy 5m bars against taker-sell ones */
+          roll = () => {
+            if (!G.length) return "";
+            const e = Math.floor(span(G[hover] ? hover : G.length - 1)[1] /
+              3e5) * 3e5;
+            let b = 0,
+              s = 0;
+            for (let k = e - 864e5; k < e; k += 3e5) {
+              const a = fOI.m.get(k + 3e5),
+                o = fOI.m.get(k),
+                d = fTD["5m"].m.get(k);
+              if (a === undefined || o === undefined || d === undefined)
+                continue;
+              if (d >= 0) b += Math.abs(a - o);
+              else s += Math.abs(a - o);
+            }
+            return b + s ? "   24h: buy " + b.toFixed(0) + " / sell " +
+              s.toFixed(0) + " = " + ((100 * b) / (b + s)).toFixed(0) +
+              "% buy" : "";
           },
           /* I: the indicator of the span's 5m bar */
           ind = (i) => {
@@ -1086,8 +1110,7 @@
         if (showTO) {
           more(fOI);
           more(kS);
-          pane("cto", "Taker OI: OI change by taker side (BTC)", to, true,
-            toC);
+          pane("cto", "Taker OI (BTC)" + roll(), to, true, toC);
         }
         if (showI && indM.size) pane("ci", "i", ind, true);
       }
