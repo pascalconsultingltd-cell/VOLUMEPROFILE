@@ -1060,7 +1060,7 @@
             G[0].c.t - back < S.lo && fLoad(S, S.lim, S.lo - 1),
           cR = $("c").getBoundingClientRect(),
           cL = cR.left,
-          pane = (id, val, bars, pct, pale) => {
+          pane = (id, val, bars, pct) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1122,11 +1122,9 @@
               g.fillRect(v.x0, Y(0), v.px0 - v.x0, 1);
               pts.forEach((q) => {
                 g.fillStyle = q.y >= 0 ? "#089981" : "#e53935";
-                g.globalAlpha = pale && pale(q.i) ? 0.4 : 1;
                 g.fillRect(q.o.x, Math.min(Y(0), Y(q.y)),
                   Math.max(1, q.o.w - 1), Math.abs(Y(q.y) - Y(0)) || 1);
               });
-              g.globalAlpha = 1;
             } else {
               /* a % pane: its 50 line */
               if (pct && hi > 50 && lo < 50) {
@@ -1172,9 +1170,7 @@
           more(fTD["5m"], 864e5);
           pane("cto", to, false, true);
         }
-        /* today's bars pale: they move until the day ends */
-        if (showI && indM.size) pane("ci", ind, true, false,
-          (i) => span(i)[0] >= dayOf(Date.now()));
+        if (showI && indM.size) pane("ci", ind, true);
       }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
