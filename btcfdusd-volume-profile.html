@@ -582,6 +582,13 @@
                     title="Taker delta, BTCUSDT perpetual: taker buys - taker sells per candle (BTC), under the chart"
                   >
                     TD
+                  </button>
+                  <button
+                    id="toTog"
+                    class="a"
+                    title="Taker OI: the open interest's change per candle (BTC), coloured by the taker side: green new longs, red new shorts, pale green shorts closing, pale red longs closing"
+                  >
+                    TO
                   </button></span
                 ><span class="lbl">a</span
                 ><span class="box"
@@ -604,6 +611,7 @@
     <main><canvas id="c"></canvas></main>
     <div id="oiPane" class="subp"><canvas id="coi"></canvas></div>
     <div id="tdPane" class="subp"><canvas id="ctd"></canvas></div>
+    <div id="toPane" class="subp on"><canvas id="cto"></canvas></div>
     <div id="apPane" class="subp"><canvas id="cap"></canvas></div>
     <div id="toast"></div>
     <div id="alBox" hidden>
@@ -904,15 +912,15 @@
       /* each 5s: the latest klines; the live OI each 20s, its 5m
          history when a new point is due */
       function futTick() {
-        if (document.hidden || !(showOI || showTD)) return;
+        if (document.hidden || !(showOI || showTD || showTO)) return;
         const now = Date.now(),
           need = (S, ms) => S.hi
             ? Math.min(S.lim, Math.ceil((now - S.hi) / ms) + 1) : S.lim;
-        if (showTD) {
+        if (showTD || showTO) {
           const iv = TF === "5m" ? "5m" : "1m";
           fLoad(fTD[iv], need(fTD[iv], iv === "5m" ? 3e5 : 6e4));
         }
-        if (!showOI) return;
+        if (!(showOI || showTO)) return;
         if (fTick++ % 4 === 0)
           fj(FAPI + "/fapi/v1/openInterest?symbol=BTCUSDT").then((j) => {
             if (!j || !j.openInterest) return;
@@ -928,7 +936,7 @@
          candle spans [t, t + cMs), a line-break brick from the
          brick before it */
       function drawSubs(geo, v, hover, mode) {
-        if (!v || !geo || !(showOI || showTD || showAP)) return;
+        if (!v || !geo || !(showOI || showTD || showTO || showAP)) return;
         const five = TF === "5m",
           cMs = five ? 3e5 : 15000,
           kMs = five ? 3e5 : 6e4,
@@ -960,6 +968,20 @@
             return x !== undefined ? x
               : RT == null && oiNow && k > fOI.hi ? oiNow[1] : null;
           },
+          /* TO: the OI's change, coloured by the taker side: OI up =
+             new longs (green) or shorts (red), down = shorts (pale
+             green) or longs (pale red) closing */
+          to = (i) => {
+            const a = oi(i),
+              b = i ? oi(i - 1) : null;
+            return a == null || b == null ? null : a - b;
+          },
+          toC = (i) => {
+            const d = td(i);
+            return d == null ? "#b4bdc8" : to(i) >= 0
+              ? d >= 0 ? "#089981" : "#e53935"
+              : d >= 0 ? "#9bd8cc" : "#f3a9a7";
+          },
           /* AP: a started at the span's 5m bar */
           ap = (i) => {
             const x = apM.get(Math.floor(span(i)[0] / 3e5) * 3e5);
@@ -968,7 +990,7 @@
           /* older pages while the view starts before the loaded part */
           more = (S) => G.length && S.m.size && !S.end &&
             G[0].c.t < S.lo && fLoad(S, S.lim, S.lo - 1),
-          pane = (id, title, val, bars) => {
+          pane = (id, title, val, bars, colr) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1025,7 +1047,8 @@
               g.fillStyle = "#b4bdc8";
               g.fillRect(v.x0, Y(0), v.px0 - v.x0, 1);
               pts.forEach((q) => {
-                g.fillStyle = q.y >= 0 ? "#089981" : "#e53935";
+                g.fillStyle = colr ? colr(q.i)
+                  : q.y >= 0 ? "#089981" : "#e53935";
                 g.fillRect(q.o.x, Math.min(Y(0), Y(q.y)),
                   Math.max(1, q.o.w - 1), Math.abs(Y(q.y) - Y(0)) || 1);
               });
@@ -1048,8 +1071,8 @@
             }
             g.restore();
             const L = pts[pts.length - 1];
-            tag(Y(L.y), f(L.y), bars ? L.y >= 0 ? "#089981" : "#e53935"
-              : "#1565c0", "#fff");
+            tag(Y(L.y), f(L.y), !bars ? "#1565c0" : colr ? colr(L.i)
+              : L.y >= 0 ? "#089981" : "#e53935", "#fff");
             if (h) tag(Y(h.y), f(h.y), "#ffe58a", "#1a1f26");
           };
         if (showOI) {
@@ -1059,6 +1082,12 @@
         if (showTD) {
           more(kS);
           pane("ctd", "Taker Δ fut (BTC)", td, true);
+        }
+        if (showTO) {
+          more(fOI);
+          more(kS);
+          pane("cto", "Taker OI: OI change by taker side (BTC)", to, true,
+            toC);
         }
         if (showAP && apM.size)
           pane("cap", "a PnL by start time, to the day's end (FDUSD)",
@@ -2429,7 +2458,15 @@
       }
       /* OI / TD: futures open interest and taker delta panes */
       let showOI = false,
-        showTD = false;
+        showTD = false,
+        showTO = true;
+      function setShowTO(v) {
+        showTO = !!v;
+        $("toTog").className = showTO ? "a" : "";
+        $("toPane").classList.toggle("on", showTO);
+        futTick();
+        schedule();
+      }
       function setShowOI(v) {
         showOI = !!v;
         $("oiTog").className = showOI ? "a" : "";
@@ -8633,7 +8670,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 55;
+      const DEFAULTS_VER = 56;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -8666,6 +8703,7 @@
           showPB,
           showBZ,
           showOI,
+          showTO,
           showAP,
           showTD,
           szDepth,
@@ -8739,6 +8777,9 @@
           setShowOI(st.showOI);
         if (st.dv >= 53 && typeof st.showTD === "boolean")
           setShowTD(st.showTD);
+        /* TO: on by default since version 56 */
+        if (st.dv >= 56 && typeof st.showTO === "boolean")
+          setShowTO(st.showTO);
         /* AP: on by default since version 55 */
         if (st.dv >= 55 && typeof st.showAP === "boolean")
           setShowAP(st.showAP);
@@ -8956,6 +8997,7 @@
       $("bzTog").onclick = () => setShowBZ(!showBZ);
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
+      $("toTog").onclick = () => setShowTO(!showTO);
       $("apTog").onclick = () => setShowAP(!showAP);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
