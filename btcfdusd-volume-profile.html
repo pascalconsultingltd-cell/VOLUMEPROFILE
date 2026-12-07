@@ -393,32 +393,52 @@
       body.t15 #mx {
         display: none;
       }
-      /* the panes (OI, TD, TO, I) lie over the main canvas's bottom,
-         right of the profiles (clip set by the draw), so the VP
-         runs down beside them; a pane's top edge drags its height */
+      /* the panes (OI, TD, TO, I): framed windows over the main
+         canvas's bottom, under the chart's frame (left set by the
+         draw), so the VP runs down beside them; the strip over a
+         pane drags its height */
       #subs {
         position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
+        right: 2px;
+        bottom: 2px;
         z-index: 1;
+        display: flex;
+        flex-direction: column;
       }
       .subp {
         display: none;
         position: relative;
         height: 90px;
-        border-top: 1px solid var(--line);
+        margin-top: 6px;
+        border: 1px solid #c3ccd6;
+        border-radius: 4px;
         background: var(--bg);
+      }
+      .subp canvas {
+        border-radius: 4px;
       }
       .sgrip {
         position: absolute;
         left: 0;
         right: 0;
-        top: 0;
-        height: 12px;
+        top: -8px;
+        height: 14px;
         z-index: 1;
         cursor: ns-resize;
         touch-action: none;
+      }
+      .sgrip::after {
+        content: "";
+        position: absolute;
+        left: 30%;
+        right: 30%;
+        top: 3px;
+        height: 2px;
+        border-radius: 1px;
+      }
+      .sgrip:hover::after,
+      .sgrip:active::after {
+        background: #1565c0;
       }
       .subp.on {
         display: block;
@@ -631,10 +651,10 @@
     <main>
       <canvas id="c"></canvas>
       <div id="subs">
-        <div id="oiPane" class="subp"><canvas id="coi"></canvas></div>
-        <div id="tdPane" class="subp"><canvas id="ctd"></canvas></div>
-        <div id="toPane" class="subp on"><canvas id="cto"></canvas></div>
-        <div id="iPane" class="subp"><canvas id="ci"></canvas></div>
+        <div id="oiPane" class="subp" title="OI: open interest, BTCUSDT perpetual (BTC)"><canvas id="coi"></canvas></div>
+        <div id="tdPane" class="subp" title="TD: taker delta, BTCUSDT perpetual (BTC)"><canvas id="ctd"></canvas></div>
+        <div id="toPane" class="subp on" title="TO: share of the open interest moved on taker buys, rolling 24h (%)"><canvas id="cto"></canvas></div>
+        <div id="iPane" class="subp" title="I"><canvas id="ci"></canvas></div>
       </div>
     </main>
     <div id="toast"></div>
@@ -1027,7 +1047,8 @@
           /* older pages while the view starts before the loaded part */
           more = (S, back = 0) => G.length && S.m.size && !S.end &&
             G[0].c.t - back < S.lo && fLoad(S, S.lim, S.lo - 1),
-          pane = (id, title, val, bars, pct) => {
+          cL = $("c").getBoundingClientRect().left,
+          pane = (id, val, bars, pct) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1040,17 +1061,19 @@
             }
             const g = cv.getContext("2d"),
               H = r.height,
-              top = 16,
-              bot = H - 5,
+              top = 9,
+              bot = H - 9,
+              /* x as on the main canvas */
+              ox = r.left - cL,
               pts = G.map((o, i) => ({ o, i, y: val(i) }))
                 .filter((q) => q.y != null);
-            g.setTransform(d, 0, 0, d, 0, 0);
-            g.clearRect(0, 0, r.width, H);
+            g.setTransform(d, 0, 0, d, -ox * d, 0);
+            g.clearRect(ox, 0, r.width, H);
             g.font = "11px ui-monospace,Menlo,monospace";
             g.textBaseline = "middle";
             g.textAlign = "left";
             g.fillStyle = "#6b7684";
-            if (!pts.length) return void g.fillText(title, v.x0 + 4, 8);
+            if (!pts.length) return;
             let hi = Math.max(...pts.map((q) => q.y)),
               lo = Math.min(...pts.map((q) => q.y));
             if (bars) {
@@ -1065,16 +1088,12 @@
                 : bars ? (p > 0 ? "+" : "") +
                 p.toFixed(hi < 10 ? 1 : 0) : (p / 1000).toFixed(2) + "k",
               h = pts.find((q) => q.i === hover),
-              pv = h && pts[pts.indexOf(h) - 1],
               tag = (y, t, bg, fg) => {
                 g.fillStyle = bg;
                 g.fillRect(v.px0, y - 8, 62, 16);
                 g.fillStyle = fg;
                 g.fillText(t, v.px0 + 5, y);
               };
-            g.fillText(title + (h && pv && !bars && !pct ? "  " +
-              (h.y >= pv.y ? "+" : "") + (h.y - pv.y).toFixed(0) : ""),
-              v.x0 + 4, 8);
             g.fillText(f(hi), v.px0 + 5, top);
             g.fillText(f(lo), v.px0 + 5, bot);
             g.save();
@@ -1119,18 +1138,18 @@
           };
         if (showOI) {
           more(fOI);
-          pane("coi", "OI fut (BTC)", oi, false);
+          pane("coi", oi, false);
         }
         if (showTD) {
           more(kS);
-          pane("ctd", "Taker Δ fut (BTC)", td, true);
+          pane("ctd", td, true);
         }
         if (showTO) {
           more(fOI, 864e5);
           more(fTD["5m"], 864e5);
-          pane("cto", "Taker OI, 24h: % on taker buys", to, false, true);
+          pane("cto", to, false, true);
         }
-        if (showI && indM.size) pane("ci", "i", ind, true);
+        if (showI && indM.size) pane("ci", ind, true);
       }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
@@ -2500,7 +2519,7 @@
         showTD = false,
         showTO = true,
         toSig = "",
-        subClip = -1;
+        subLeft = -1;
       const toM = new Map();
       function setShowTO(v) {
         showTO = !!v;
@@ -3817,11 +3836,13 @@
                on to botV at the same scale */
             subH = cfg.main && !cfg.vp ? $("subs").offsetHeight : 0,
             botV = H - legendH - timeH - 6,
-            bot = botV - subH,
+            /* the panes start right under the time axis */
+            bot = botV - (subH ? subH - legendH : 0),
             ch = bot - top;
-          if (subH && subClip !== tR) {
-            subClip = tR;
-            $("subs").style.clipPath = `inset(0 0 0 ${Math.max(0, tR)}px)`;
+          /* under the chart's frame, and the PF's when it is open */
+          if (subH && subLeft !== pL) {
+            subLeft = pL;
+            $("subs").style.left = pL + "px";
           }
           /*
            * candle widths: Standard = sw each. Volume candles:
@@ -3903,13 +3924,13 @@
           }
           const Y = (p) => top + ((hi - p) / (hi - lo)) * ch;
           /* a window frame: light grey, rounded corners */
-          const panel = (x, w) => {
+          const panel = (x, w, b = bot) => {
             g.save();
             g.setLineDash([]);
             g.lineWidth = 1;
             g.strokeStyle = "#c3ccd6";
             g.beginPath();
-            g.roundRect(x + 0.5, top - 3.5, w - 1, bot - top + 7, 4);
+            g.roundRect(x + 0.5, top - 3.5, w - 1, b - top + 7, 4);
             g.stroke();
             g.restore();
           };
@@ -5367,7 +5388,7 @@
           }
           /* the profiles sit in a soft rounded frame, like DPoc */
           /* frames touch: profiles | DPoc | chart */
-          if (cfg.tpo && tpoW) panel(1, pL - 1);
+          if (cfg.tpo && tpoW) panel(1, pL - 1, botV);
           /* and the main chart, axis included */
           if (cfg.main) panel(x0 - 3, W - x0 + 1);
           /* session legend + day labels under each profile */
@@ -5412,7 +5433,7 @@
           /* a horizontal stroke between two x positions */
           const hseg = (yv, xa, xb, col, dash, wd) => {
             const y = Y(yv);
-            if (y < top || y > bot) return;
+            if (y < top || y > (xb < x0 ? botV : bot)) return;
             g.strokeStyle = col;
             g.lineWidth = wd;
             g.setLineDash(dash);
@@ -5464,12 +5485,14 @@
                 Math.ceil(16 / ((v * ch) / (hi - lo)))),
               lv = [[zFix, "0", "#8e44ad"]];
             for (let k = kS; k < 5000 &&
-              (zFix + k * v <= hi || zFix - k * v >= lo); k += kS)
+              (zFix + k * v <= hi || zFix - k * v >=
+                lo - ((botV - bot) * (hi - lo)) / ch); k += kS)
               lv.push([zFix + k * v, "+" + k, "#000000"],
                 [zFix - k * v, "−" + k, "#000000"]);
             g.save();
             g.beginPath();
-            g.rect(0, top, px0, bot - top);
+            g.rect(0, top, x0 - 4, botV - top);
+            g.rect(x0 - 4, top, px0 - x0 + 4, bot - top);
             g.clip();
             segs.forEach((sg, i) => {
               (i === segs.length - 1 ? [[0, x0 - 5], [sg.xa, sg.xb]]
@@ -8835,7 +8858,7 @@
         if (st.dv >= 57 && typeof st.showI === "boolean")
           setShowI(st.showI);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
-          if ($(id) && h >= 40 && h <= 400) $(id).style.height = h + "px";
+          if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
         /* SZ: off by default since version 51 */
         if (st.dv >= 51 && typeof st.szDepth === "number")
@@ -9052,7 +9075,7 @@
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
       $("toTog").onclick = () => setShowTO(!showTO);
-      /* a pane's top edge: drag to resize it (40 to 400 px) */
+      /* the strip over a pane: drag to resize it (40 to 500 px) */
       document.querySelectorAll(".subp").forEach((p) => {
         const gp = p.appendChild(document.createElement("div"));
         gp.className = "sgrip";
@@ -9062,7 +9085,7 @@
           gp.setPointerCapture(e.pointerId);
           gp.onpointermove = (m) => {
             p.style.height =
-              Math.max(40, Math.min(400, h0 + y0 - m.clientY)) + "px";
+              Math.max(40, Math.min(500, h0 + y0 - m.clientY)) + "px";
             schedule();
           };
           gp.onpointerup = () => (gp.onpointermove = null);
