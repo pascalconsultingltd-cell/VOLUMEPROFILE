@@ -4935,17 +4935,19 @@
                down; rk = the P's and D's ages (rank written at the
                end) */
             /* TL: tlW = a bell's curve width; tlX = its axis, the
-               day's bells from the oldest (the room's left) to the
-               newest (its tip, dot and number end at the right) */
+               day's bells from the oldest (the room's left, after
+               the volume's column tlV) to the newest (its tip, dot
+               and number end at the right) */
             let tlC, tlM, tlR;
             const rk = [],
+              tlV = 0.3 * colW,
               tlW = (sd) => (sd > 0 ? 0.5 : 0.32) * colW,
               tlX = (a) => {
                 tlR = tlR || [Math.min(...rk.map((e) => e[0])),
                   Math.max(...rk.map((e) => e[0]))];
-                return cx0 - lmK * colW + 3 + (tlR[1] > tlR[0]
+                return cx0 - lmK * colW + 3 + tlV + (tlR[1] > tlR[0]
                   ? (Math.min(tlR[1], a) - tlR[0]) / (tlR[1] - tlR[0]) : 0) *
-                  ((1 + lmK) * colW - 0.5 * colW - 46);
+                  ((1 + lmK) * colW - 0.5 * colW - 46 - tlV);
               };
             {
               /* its first / last 15m candle, by binary search */
@@ -5211,7 +5213,7 @@
             if (vpTL && tlC) {
               const [o, c, h, l] = tlC,
                 xl = rk.length ? Math.min(...rk.map((e) => tlX(e[0])))
-                  : cx0 - lmK * colW + 3,
+                  : cx0 - lmK * colW + 3 + tlV,
                 xr = rk.length ? Math.max(...rk.map((e) =>
                   tlX(e[0]) + tlW(e[5]))) : cx0 + colW - 5,
                 yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
@@ -5239,19 +5241,27 @@
               if (o != null) g.fillRect(xl, yo, xr - xl, Math.max(1, yc - yo));
               g.globalAlpha = 1;
             }
-            /* the day's volume, every row: grey, from the candle's
-               left edge (the wicks' line), a P curve's width (a bell's
-               peak row) then log */
+            /* the day's volume, every row: grey, leftward from the
+               candle's left edge (the wicks' line), clear of the
+               bells: a bell's peak row = 0.6 of its column (tlV),
+               then log; tlF = a volume's width, for the hover */
+            P.tlF = null;
             if (vpTL && tlM != null) {
-              const sg = vf / 1.2816, w = tlW(1), lg = 0.15 * colW,
-                pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1);
+              const sg = vf / 1.2816, w = 0.6 * tlV, lg = 0.1 * tlV,
+                pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1),
+                f = (v) => {
+                  const x = (v / pk) * w;
+                  return Math.min(tlV,
+                    x <= w ? x : w + lg * Math.log1p((x - w) / lg));
+                };
               g.fillStyle = "rgba(67,70,81,.35)";
-              if (pk > 0) vw.rw.forEach((v, r) => {
-                const x = (v / pk) * w, yT = Y((r + 1) * P.step);
-                g.fillRect(tlM, yT,
-                  x <= w ? x : w + lg * Math.log1p((x - w) / lg),
-                  Y(r * P.step) - yT);
-              });
+              if (pk > 0) {
+                Object.assign(P, { tlM, tlF: f });
+                vw.rw.forEach((v, r) => {
+                  const yT = Y((r + 1) * P.step);
+                  g.fillRect(tlM - f(v), yT, f(v), Y(r * P.step) - yT);
+                });
+              }
             }
             if (vpTL) rk.forEach(([a, , px, mv, X, sd]) => {
               const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd),
@@ -7057,8 +7067,10 @@
                 const [r, i] = k.split("|").map(Number);
                 if (is.has(i)) rw.set(r, (rw.get(r) || 0) + q);
               });
-              rw.forEach((q, r) => g.fillRect(P.cx0,
-                Y((r + 1) * P.step) + 0.5, q * P.vs,
+              /* TL: inside the day's grey volume */
+              rw.forEach((q, r) => g.fillRect(
+                P.tlF ? P.tlM - P.tlF(q) : P.cx0,
+                Y((r + 1) * P.step) + 0.5, P.tlF ? P.tlF(q) : q * P.vs,
                 Math.max(1, P.rowH - 1)));
             });
             g.lineWidth = 1;
