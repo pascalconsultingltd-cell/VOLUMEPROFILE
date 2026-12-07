@@ -586,7 +586,7 @@
                   <button
                     id="toTog"
                     class="a"
-                    title="Taker OI: the open interest's change per candle (BTC), on the taker side: up green = takers buy, down red = takers sell; strong = new longs / new shorts, pale = shorts / longs closing"
+                    title="Taker OI: over the 24h to each candle, the share (%) of the open interest moved on 5m bars where takers bought; over 50 = buy aggressor, under 50 = sell aggressor"
                   >
                     TO
                   </button></span
@@ -968,43 +968,32 @@
             return x !== undefined ? x
               : RT == null && oiNow && k > fOI.hi ? oiNow[1] : null;
           },
-          /* TO: the OI's change, on the taker side: up green = takers
-             buy, down red = takers sell; strong = OI up (new longs,
-             new shorts), pale = OI down (shorts, longs closing) */
-          dOI = (i) => {
-            const a = oi(i),
-              b = i ? oi(i - 1) : null;
-            return a == null || b == null ? null : a - b;
-          },
+          /* TO: over the 24h to the candle, the share (%) of the OI
+             moved on taker-buy 5m bars; none until its 24h is loaded */
           to = (i) => {
-            const x = dOI(i),
-              d = td(i);
-            return x == null || d == null ? null
-              : (d >= 0 ? 1 : -1) * Math.abs(x);
-          },
-          toC = (i) => td(i) >= 0
-            ? dOI(i) >= 0 ? "#089981" : "#9bd8cc"
-            : dOI(i) >= 0 ? "#e53935" : "#f3a9a7",
-          /* the 24h to the hovered (else last) candle: the OI moved
-             on taker-buy 5m bars against taker-sell ones */
-          roll = () => {
-            if (!G.length) return "";
-            const e = Math.floor(span(G[hover] ? hover : G.length - 1)[1] /
-              3e5) * 3e5;
+            const e = Math.floor(Math.min(span(i)[1], lim) / 3e5) * 3e5,
+              sig = fOI.m.size + "|" + fTD["5m"].m.size;
+            if (toSig !== sig) {
+              toM.clear();
+              toSig = sig;
+            }
+            if (toM.has(e)) return toM.get(e);
             let b = 0,
-              s = 0;
+              s = 0,
+              n = 0;
             for (let k = e - 864e5; k < e; k += 3e5) {
               const a = fOI.m.get(k + 3e5),
                 o = fOI.m.get(k),
                 d = fTD["5m"].m.get(k);
               if (a === undefined || o === undefined || d === undefined)
                 continue;
+              n++;
               if (d >= 0) b += Math.abs(a - o);
               else s += Math.abs(a - o);
             }
-            return b + s ? "   24h: buy " + b.toFixed(0) + " / sell " +
-              s.toFixed(0) + " = " + ((100 * b) / (b + s)).toFixed(0) +
-              "% buy" : "";
+            const x = n >= 280 && b + s ? (100 * b) / (b + s) : null;
+            toM.set(e, x);
+            return x;
           },
           /* I: the indicator of the span's 5m bar */
           ind = (i) => {
@@ -1012,9 +1001,9 @@
             return x === undefined ? null : x;
           },
           /* older pages while the view starts before the loaded part */
-          more = (S) => G.length && S.m.size && !S.end &&
-            G[0].c.t < S.lo && fLoad(S, S.lim, S.lo - 1),
-          pane = (id, title, val, bars, colr) => {
+          more = (S, back = 0) => G.length && S.m.size && !S.end &&
+            G[0].c.t - back < S.lo && fLoad(S, S.lim, S.lo - 1),
+          pane = (id, title, val, bars, pct) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1048,7 +1037,8 @@
               lo -= 1;
             }
             const Y = (p) => top + ((hi - p) / (hi - lo)) * (bot - top),
-              f = (p) => bars ? (p > 0 ? "+" : "") +
+              f = (p) => pct ? p.toFixed(1) + "%"
+                : bars ? (p > 0 ? "+" : "") +
                 p.toFixed(hi < 10 ? 1 : 0) : (p / 1000).toFixed(2) + "k",
               h = pts.find((q) => q.i === hover),
               pv = h && pts[pts.indexOf(h) - 1],
@@ -1058,7 +1048,7 @@
                 g.fillStyle = fg;
                 g.fillText(t, v.px0 + 5, y);
               };
-            g.fillText(title + (h && pv && !bars ? "  " +
+            g.fillText(title + (h && pv && !bars && !pct ? "  " +
               (h.y >= pv.y ? "+" : "") + (h.y - pv.y).toFixed(0) : ""),
               v.x0 + 4, 8);
             g.fillText(f(hi), v.px0 + 5, top);
@@ -1071,12 +1061,16 @@
               g.fillStyle = "#b4bdc8";
               g.fillRect(v.x0, Y(0), v.px0 - v.x0, 1);
               pts.forEach((q) => {
-                g.fillStyle = colr ? colr(q.i)
-                  : q.y >= 0 ? "#089981" : "#e53935";
+                g.fillStyle = q.y >= 0 ? "#089981" : "#e53935";
                 g.fillRect(q.o.x, Math.min(Y(0), Y(q.y)),
                   Math.max(1, q.o.w - 1), Math.abs(Y(q.y) - Y(0)) || 1);
               });
             } else {
+              /* a % pane: its 50 line */
+              if (pct && hi > 50 && lo < 50) {
+                g.fillStyle = "#b4bdc8";
+                g.fillRect(v.x0, Y(50), v.px0 - v.x0, 1);
+              }
               g.strokeStyle = "#1565c0";
               g.lineWidth = 1.5;
               g.beginPath();
@@ -1095,8 +1089,8 @@
             }
             g.restore();
             const L = pts[pts.length - 1];
-            tag(Y(L.y), f(L.y), !bars ? "#1565c0" : colr ? colr(L.i)
-              : L.y >= 0 ? "#089981" : "#e53935", "#fff");
+            tag(Y(L.y), f(L.y), bars ? L.y >= 0 ? "#089981" : "#e53935"
+              : "#1565c0", "#fff");
             if (h) tag(Y(h.y), f(h.y), "#ffe58a", "#1a1f26");
           };
         if (showOI) {
@@ -1108,9 +1102,9 @@
           pane("ctd", "Taker Δ fut (BTC)", td, true);
         }
         if (showTO) {
-          more(fOI);
-          more(kS);
-          pane("cto", "Taker OI (BTC)" + roll(), to, true, toC);
+          more(fOI, 864e5);
+          more(fTD["5m"], 864e5);
+          pane("cto", "Taker OI, 24h: % on taker buys", to, false, true);
         }
         if (showI && indM.size) pane("ci", "i", ind, true);
       }
@@ -2480,7 +2474,9 @@
       /* OI / TD: futures open interest and taker delta panes */
       let showOI = false,
         showTD = false,
-        showTO = true;
+        showTO = true,
+        toSig = "";
+      const toM = new Map();
       function setShowTO(v) {
         showTO = !!v;
         $("toTog").className = showTO ? "a" : "";
