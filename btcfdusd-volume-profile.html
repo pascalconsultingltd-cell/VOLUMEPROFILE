@@ -642,6 +642,13 @@
                     title="Taker OI: over the 24h to each candle, the share (%) of the open interest moved on 5m bars where takers bought; over 50 = buy aggressor, under 50 = sell aggressor"
                   >
                     TO
+                  </button>
+                  <button
+                    id="tzTog"
+                    class="a"
+                    title="TO zones: on the main chart, the range of each 5m bar whose TO ended between 49 and 51 (takers balanced), a band from the bar until the price comes back to it"
+                  >
+                    TZ
                   </button></span
                 ><span class="lbl">i</span
                 ><span class="box"
@@ -936,7 +943,7 @@
          delta (taker buys - sells per kline: 5m, 1m for the 15s) */
       const FAPI = "https://fapi.binance.com",
         fSer = (path, row, lim) => ({ m: new Map(), path, row, lim,
-          lo: Infinity, hi: 0, end: false, busy: false }),
+          lo: Infinity, hi: 0, end: false, busy: false, hold: 0 }),
         fOI = fSer("/futures/data/openInterestHist?symbol=BTCUSDT&period=5m",
           (r) => [+r.timestamp, +r.sumOpenInterest], 500),
         fKl = (iv) => fSer("/fapi/v1/klines?symbol=BTCUSDT&interval=" + iv,
@@ -962,23 +969,112 @@
             });
             if (end && j.length < n) S.end = true;
             schedule();
-          } else if (end) S.end = true;
+          } else if (end) S.hold = Date.now() + 6e4;
         } catch (e) {}
         S.busy = false;
       }
-      /* each 5s: the latest klines; the live OI each 20s, its 5m
-         history when a new point is due */
-      function futTick() {
-        if (document.hidden || !(showOI || showTD || showTO)) return;
-        const now = Date.now(),
-          need = (S, ms) => S.hi
-            ? Math.min(S.lim, Math.ceil((now - S.hi) / ms) + 1) : S.lim;
-        if (showTD || showTO) {
-          const iv = TF === "5m" ? "5m" : "1m";
-          fLoad(fTD[iv], need(fTD[iv], iv === "5m" ? 3e5 : 6e4));
+      /* older pages while t0 is before what is loaded; after an
+         error reply (hold) the next try a minute later */
+      const fMore = (S, t0) => S.m.size && !S.end && t0 < S.lo &&
+        Date.now() > S.hold && fLoad(S, S.lim, S.lo - 1);
+      /* TO at a 5m mark e: over the 24h before it, the share (%) of
+         the OI moved on taker-buy 5m bars; none until its 24h is
+         loaded */
+      function toAt(e) {
+        const sig = fOI.m.size + "|" + fTD["5m"].m.size;
+        if (toSig !== sig) {
+          toM.clear();
+          toSig = sig;
         }
-        if (!(showOI || showTO)) return;
-        if (fTick++ % 4 === 0)
+        if (toM.has(e)) return toM.get(e);
+        let b = 0,
+          s = 0,
+          n = 0;
+        for (let k = e - 864e5; k < e; k += 3e5) {
+          const a = fOI.m.get(k + 3e5),
+            o = fOI.m.get(k),
+            d = fTD["5m"].m.get(k);
+          if (a === undefined || o === undefined || d === undefined)
+            continue;
+          n++;
+          if (d >= 0) b += Math.abs(a - o);
+          else s += Math.abs(a - o);
+        }
+        const x = n >= 280 && b + s ? (100 * b) / (b + s) : null;
+        toM.set(e, x);
+        return x;
+      }
+      /* TZ: the closed 5m bars whose TO ended between 49 and 51, as
+         [t, low, high, end, left]: a band from the bar to the close
+         of the first bar back in it after one clear of it (end; 0 =
+         still open). A bar counts once its OI point, the next kline
+         and its whole 24h are in: its TO is final (kept in tzTO).
+         The futures history is paged for all the 5m candles, so
+         the bands do not depend on the view */
+      let tzSig = "",
+        tzL = [];
+      const tzTO = new Map();
+      function tzOf() {
+        const now = NOW(),
+          T = fTD["5m"],
+          sig = [k5.length, k5.length && k5[0].t, Math.floor(now / 3e5),
+            fOI.m.size, T.m.size].join();
+        if (k5.length) {
+          fMore(fOI, k5[0].t - 864e5);
+          fMore(T, k5[0].t - 864e5);
+        }
+        if (sig === tzSig) return tzL;
+        tzSig = sig;
+        tzL = [];
+        const open = [];
+        for (const q of k5) {
+          const e = q.t + 3e5;
+          if (e > now) break;
+          for (let j = open.length - 1; j >= 0; j--) {
+            const z = open[j];
+            if (q.l > z[2] || q.h < z[1]) z[4] = 1;
+            else if (z[4]) {
+              z[3] = e;
+              open.splice(j, 1);
+            }
+          }
+          if (!tzTO.has(e)) {
+            if (!fOI.m.has(e) || !T.m.has(e) ||
+              e - 864e5 < Math.max(fOI.lo, T.lo)) continue;
+            tzTO.set(e, toAt(e));
+          }
+          const x = tzTO.get(e);
+          if (x !== null && x >= 49 && x <= 51) {
+            const z = [q.t, q.l, q.h, 0, 0];
+            tzL.push(z);
+            open.push(z);
+          }
+        }
+        return tzL;
+      }
+      /* each 5s: the latest klines (the 5m ones for TO and its zones
+         at any timeframe); the live OI each 20s, its 5m history when
+         a new point is due */
+      function futTick() {
+        if (document.hidden || !(showOI || showTD || showTO || showTZ))
+          return;
+        const now = Date.now(),
+          need = (S, ms) => {
+            /* a hole longer than a page (tab hidden): start again */
+            if (S.hi && !S.busy && (now - S.hi) / ms > S.lim) {
+              S.m.clear();
+              S.lo = Infinity;
+              S.hi = 0;
+              S.end = false;
+            }
+            return S.hi
+              ? Math.min(S.lim, Math.ceil((now - S.hi) / ms) + 1) : S.lim;
+          };
+        if (showTO || showTZ || (showTD && TF === "5m"))
+          fLoad(fTD["5m"], need(fTD["5m"], 3e5));
+        if (showTD && TF !== "5m") fLoad(fTD["1m"], need(fTD["1m"], 6e4));
+        if (!(showOI || showTO || showTZ)) return;
+        if ((showOI || showTO) && fTick++ % 4 === 0)
           fj(FAPI + "/fapi/v1/openInterest?symbol=BTCUSDT").then((j) => {
             if (!j || !j.openInterest) return;
             oiNow = [j.time, +j.openInterest];
@@ -1027,39 +1123,15 @@
           },
           /* TO: over the 24h to the candle, the share (%) of the OI
              moved on taker-buy 5m bars; none until its 24h is loaded */
-          to = (i) => {
-            const e = Math.floor(Math.min(span(i)[1], lim) / 3e5) * 3e5,
-              sig = fOI.m.size + "|" + fTD["5m"].m.size;
-            if (toSig !== sig) {
-              toM.clear();
-              toSig = sig;
-            }
-            if (toM.has(e)) return toM.get(e);
-            let b = 0,
-              s = 0,
-              n = 0;
-            for (let k = e - 864e5; k < e; k += 3e5) {
-              const a = fOI.m.get(k + 3e5),
-                o = fOI.m.get(k),
-                d = fTD["5m"].m.get(k);
-              if (a === undefined || o === undefined || d === undefined)
-                continue;
-              n++;
-              if (d >= 0) b += Math.abs(a - o);
-              else s += Math.abs(a - o);
-            }
-            const x = n >= 280 && b + s ? (100 * b) / (b + s) : null;
-            toM.set(e, x);
-            return x;
-          },
+          to = (i) =>
+            toAt(Math.floor(Math.min(span(i)[1], lim) / 3e5) * 3e5),
           /* I: the indicator of the span's 5m bar */
           ind = (k) => (i) => {
             const x = indM.get(Math.floor(span(i)[0] / 3e5) * 3e5);
             return x === undefined || x[k] === undefined ? null : x[k];
           },
           /* older pages while the view starts before the loaded part */
-          more = (S, back = 0) => G.length && S.m.size && !S.end &&
-            G[0].c.t - back < S.lo && fLoad(S, S.lim, S.lo - 1),
+          more = (S, back = 0) => G.length && fMore(S, G[0].c.t - back),
           cR = $("c").getBoundingClientRect(),
           cL = cR.left,
           pane = (id, val, bars, pct, lines = []) => {
@@ -2600,6 +2672,7 @@
       let showOI = false,
         showTD = false,
         showTO = true,
+        showTZ = true,
         toSig = "",
         subLeft = -1,
         subAx = -1;
@@ -2610,6 +2683,12 @@
         showTO = !!v;
         $("toTog").className = showTO ? "a" : "";
         $("toPane").classList.toggle("on", showTO);
+        futTick();
+        schedule();
+      }
+      function setShowTZ(v) {
+        showTZ = !!v;
+        $("tzTog").className = showTZ ? "a" : "";
         futTick();
         schedule();
       }
@@ -3886,10 +3965,11 @@
             Math.min(off, Math.max(0, arr.length - N)),
           );
           if (off >= arr.length - N) subX = 0;
-          /* 5m: all the history (to the cap) from the start, so
-             the ZFB zigzag never changes when the view moves */
-          if (cfg.main && TF === "5m" && seeded[IV] && !olderEnd[IV])
-            older(IV);
+          /* 5m (or TZ on): all the history (to the cap) from the
+             start, so the ZFB zigzag and the TO zones never change
+             when the view moves */
+          if (cfg.main && (TF === "5m" || showTZ) && seeded[IV] &&
+            !olderEnd[IV]) older(IV);
           const vis = arr
             .slice(
               Math.max(0, arr.length - off - N),
@@ -6159,6 +6239,44 @@
               if (xb > xa) zs.forEach(([lo, hi]) =>
                 g.fillRect(xa, Y(hi), xb - xa, Y(lo) - Y(hi)));
             }));
+            g.restore();
+          }
+          /* TZ: the range of each closed 5m bar whose TO ended
+             between 49 and 51 (see tzOf), an amber band from the
+             bar until the price is back in it, else to the axis;
+             none in line break, whose bricks hold no fixed time */
+          if (cfg.main && showTZ && !side && geo.length &&
+            mode !== "lb") {
+            /* a candle spans [t, t + cMs); tE = the view's end when
+               panned */
+            const cMs = TF === "5m" ? 3e5 : 15000,
+              tE = off > 0 ? geo[geo.length - 1].c.t + cMs : Infinity,
+              xT = (t) => {
+                let a = 0,
+                  b = geo.length;
+                while (a < b) {
+                  const m = (a + b) >> 1;
+                  if (geo[m].c.t + cMs <= t) a = m + 1;
+                  else b = m;
+                }
+                if (a === geo.length) return geo[a - 1].x + geo[a - 1].w;
+                return geo[a].x + geo[a].w * Math.max(0,
+                  (t - geo[a].c.t) / cMs);
+              };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.fillStyle = "rgba(255,160,0,.25)";
+            g.beginPath();
+            tzOf().forEach(([t, lo, hi, end]) => {
+              if (t >= tE || (end && end <= geo[0].c.t)) return;
+              const xa = xT(t),
+                xb = end && end < tE ? xT(end) : px0;
+              if (xb > xa)
+                g.rect(xa, Y(hi), xb - xa, Math.max(1, Y(lo) - Y(hi)));
+            });
+            g.fill();
             g.restore();
           }
           /* PB (main chart): each P Bell, from its birth to
@@ -8964,7 +9082,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 57;
+      const DEFAULTS_VER = 58;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -8998,6 +9116,7 @@
           showBZ,
           showOI,
           showTO,
+          showTZ,
           showI,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
@@ -9076,6 +9195,9 @@
         /* TO: on by default since version 56 */
         if (st.dv >= 56 && typeof st.showTO === "boolean")
           setShowTO(st.showTO);
+        /* TZ: on by default since version 58 */
+        if (st.dv >= 58 && typeof st.showTZ === "boolean")
+          setShowTZ(st.showTZ);
         /* I: on by default since version 57 */
         if (st.dv >= 57 && typeof st.showI === "boolean")
           setShowI(st.showI);
@@ -9297,6 +9419,7 @@
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
       $("toTog").onclick = () => setShowTO(!showTO);
+      $("tzTog").onclick = () => setShowTZ(!showTZ);
       /* the wheel over the panes zooms the time like on the chart */
       $("subs").addEventListener("wheel", (e) => {
         e.preventDefault();
