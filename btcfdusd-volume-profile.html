@@ -2799,7 +2799,10 @@
          highest]) from i.js,
          read again every 10 min; absent = no pane */
       let showI = true;
-      const indM = new Map();
+      const indM = new Map(),
+        /* bar ms -> 1 / -1: a day's 2 highest / 2 lowest peaks of
+           the value, each the extreme of the hour each side */
+        indPk = new Map();
       function setShowI(v) {
         showI = !!v;
         $("iTog").className = showI ? "a" : "";
@@ -2813,6 +2816,12 @@
           Object.entries(window.I || {}).forEach(([d, r]) => {
             const t = Date.parse(d + "T00:00Z");
             r.forEach(([m, ...x]) => indM.set(t + m * 6e4, x));
+            [1, -1].forEach((k) => r.map((x, i) => i)
+              .filter((i) => r.every((y, j) => Math.abs(j - i) > 12 ||
+                j === i || (j < i ? k * y[1] < k * r[i][1]
+                  : k * y[1] <= k * r[i][1])))
+              .sort((a, b) => k * (r[b][1] - r[a][1])).slice(0, 2)
+              .forEach((i) => indPk.set(t + r[i][0] * 6e4, k)));
           });
           setShowI(showI);
           setTimeout(loadI, 600000);
@@ -6259,7 +6268,7 @@
           /* the time strip greyish, as the panes' dividers */
           if (cfg.main && !side) {
             g.fillStyle = "#dde2e8";
-            g.fillRect(x0, bot + 1, px0 - x0, subH ? 26 : 16);
+            g.fillRect(x0, bot + 1, W - x0, subH ? 26 : 16);
           }
           g.fillStyle = "#6b7684";
           g.textAlign = "center";
@@ -6304,6 +6313,32 @@
                 );
               }
             });
+          /* I's peaks of each day on their candle: its 2 highest
+             (triangle under the low) and 2 lowest (over the high) */
+          if (cfg.main && !side && showI && indPk.size) {
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            geo.forEach((o, i) => {
+              const e = i + 1 < geo.length ? geo[i + 1].c.t
+                : o.c.t + 3e5;
+              for (let t = Math.ceil(o.c.t / 3e5) * 3e5; t < e;
+                t += 3e5) {
+                const k = indPk.get(t),
+                  xm = o.x + o.w / 2,
+                  y = k > 0 ? Y(o.c.l) + 5 : Y(o.c.h) - 5;
+                if (!k) continue;
+                g.fillStyle = k > 0 ? "#00695c" : "#8e0000";
+                g.beginPath();
+                g.moveTo(xm, y);
+                g.lineTo(xm - 6, y + 10 * k);
+                g.lineTo(xm + 6, y + 10 * k);
+                g.fill();
+              }
+            });
+            g.restore();
+          }
           /* user lines (Alt+H / Alt+V) */
 
           view = {
