@@ -2800,9 +2800,10 @@
          read again every 10 min; absent = no pane */
       let showI = true;
       const indM = new Map(),
-        /* bar ms -> 1 / -1: a day's 2 highest peaks of the value /
-           2 lowest of its low line, each the extreme of the hour
-           each side */
+        /* bar ms -> colours: a day's 2 highest peaks of the value
+           (green), 2 lowest of its low line (red), 2 highest of
+           high line / low line where the high line is 5 or more
+           (blue); a peak = the extreme of the hour each side */
         indPk = new Map();
       function setShowI(v) {
         showI = !!v;
@@ -2814,18 +2815,27 @@
         const s = document.createElement("script");
         s.onload = s.onerror = () => {
           s.remove();
+          indPk.clear();
           Object.entries(window.I || {}).forEach(([d, r]) => {
             const t = Date.parse(d + "T00:00Z");
             r.forEach(([m, ...x]) => indM.set(t + m * 6e4, x));
-            [1, -1].forEach((k) => {
-              const c = k > 0 ? 1 : 2;
-              r.map((x, i) => i)
-                .filter((i) => r.every((y, j) => Math.abs(j - i) > 12 ||
-                  j === i || (j < i ? k * y[c] < k * r[i][c]
-                    : k * y[c] <= k * r[i][c])))
-                .sort((a, b) => k * (r[b][c] - r[a][c])).slice(0, 2)
-                .forEach((i) => indPk.set(t + r[i][0] * 6e4, k));
-            });
+            const pk = (f, col) => {
+              const v = r.map(f);
+              v.map((x, i) => i)
+                .filter((i) => v[i] != null && v.every((y, j) =>
+                  y == null || Math.abs(j - i) > 12 || j === i ||
+                  (j < i ? y < v[i] : y <= v[i])))
+                .sort((a, b) => v[b] - v[a]).slice(0, 2)
+                .forEach((i) => {
+                  const T = t + r[i][0] * 6e4;
+                  indPk.set(T, (indPk.get(T) || []).concat(col));
+                });
+            };
+            pk((x) => x[1], "#00c853");
+            pk((x) => -x[2], "#ff1744");
+            /* a low line near 0 counts as 0.5 */
+            pk((x) => x[3] >= 5 ? x[3] / Math.max(-x[2], 0.5) : null,
+              "#2979ff");
           });
           setShowI(showI);
           setTimeout(loadI, 600000);
@@ -6317,8 +6327,8 @@
                 );
               }
             });
-          /* I's peaks of each day over their candle's high: its 2
-             highest (green) and its low line's 2 lowest (red) */
+          /* I's peaks of each day over their candle's high (see
+             indPk), stacked when a candle holds several */
           if (cfg.main && !side && showI && indPk.size) {
             g.save();
             g.beginPath();
@@ -6329,16 +6339,16 @@
                 : o.c.t + 3e5;
               for (let t = Math.ceil(o.c.t / 3e5) * 3e5; t < e;
                 t += 3e5) {
-                const k = indPk.get(t),
-                  xm = o.x + o.w / 2,
-                  y = Y(o.c.h) - 5;
-                if (!k) continue;
-                g.fillStyle = k > 0 ? "#00c853" : "#ff1744";
-                g.beginPath();
-                g.moveTo(xm, y);
-                g.lineTo(xm - 6, y - 10);
-                g.lineTo(xm + 6, y - 10);
-                g.fill();
+                const xm = o.x + o.w / 2;
+                (indPk.get(t) || []).forEach((c, n) => {
+                  const y = Y(o.c.h) - 5 - 12 * n;
+                  g.fillStyle = c;
+                  g.beginPath();
+                  g.moveTo(xm, y);
+                  g.lineTo(xm - 6, y - 10);
+                  g.lineTo(xm + 6, y - 10);
+                  g.fill();
+                });
               }
             });
             g.restore();
