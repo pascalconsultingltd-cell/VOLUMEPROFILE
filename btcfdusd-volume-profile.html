@@ -5140,14 +5140,14 @@
                and number end at the right) */
             let tlC, tlM, tlR;
             const rk = [],
-              tlV = 0.3 * colW,
+              tlV = 0.7 * colW,
               tlW = (sd) => (sd > 0 ? 0.5 : 0.32) * colW,
               tlX = (a) => {
                 tlR = tlR || [Math.min(...rk.map((e) => e[0])),
                   Math.max(...rk.map((e) => e[0]))];
                 return cx0 - lmK * colW + 3 + tlV + (tlR[1] > tlR[0]
                   ? (Math.min(tlR[1], a) - tlR[0]) / (tlR[1] - tlR[0]) : 0) *
-                  ((1 + lmK) * colW - 0.5 * colW - 46 - tlV);
+                  Math.max(0, (1 + lmK) * colW - 0.5 * colW - 46 - tlV);
               };
             {
               /* its first / last 15m candle, by binary search */
@@ -5443,11 +5443,12 @@
             }
             /* the day's volume, every row: grey, leftward from the
                candle's left edge (the wicks' line), clear of the
-               bells: a bell's peak row = 0.6 of its column (tlV),
-               then log; tlF = a volume's width, for the hover */
+               bells, at the bells' own scale: a P Bell's peak row =
+               its curve's width, past it on a log scale (to tlV at
+               most); tlF = a volume's width, for the hover */
             P.tlF = null;
             if (vpTL && tlM != null) {
-              const sg = vf / 1.2816, w = 0.6 * tlV, lg = 0.1 * tlV,
+              const sg = vf / 1.2816, w = tlW(1), lg = 0.05 * colW,
                 pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1),
                 f = (v) => {
                   const x = (v / pk) * w;
