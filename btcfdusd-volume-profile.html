@@ -416,6 +416,8 @@
       }
       .subp canvas {
         border-radius: 4px;
+        cursor: grab;
+        touch-action: none;
       }
       .sgrip {
         position: absolute;
@@ -1121,6 +1123,14 @@
             g.beginPath();
             g.rect(v.x0, 0, v.px0 - v.x0, H);
             g.clip();
+            /* the main chart's UTC half hour colours behind */
+            G.forEach((o, i) => {
+              g.fillStyle = tpoColor(
+                Math.floor((o.c.t % 864e5) / 18e5), 0.08);
+              g.fillRect(o.x, 0,
+                (i + 1 < G.length ? G[i + 1].x : o.x + o.w) - o.x, H);
+            });
+            g.fillStyle = "#6b7684";
             if (bars) {
               g.fillStyle = "#b4bdc8";
               g.fillRect(v.x0, Y(0), v.px0 - v.x0, 1);
@@ -9141,6 +9151,27 @@
       }, { passive: false });
       /* the strip over a pane: drag to resize it (40 to 500 px) */
       document.querySelectorAll(".subp").forEach((p) => {
+        /* a drag on the pane moves the time: sent to the chart as
+           its own pointer, at a fixed height (no price move) */
+        const pc = p.querySelector("canvas"),
+          snd = (k, e) => {
+            const r = $("c").getBoundingClientRect();
+            $("c").dispatchEvent(new PointerEvent(k, { pointerId: 9999,
+              isPrimary: true, bubbles: true, cancelable: true,
+              button: 0, buttons: k === "pointerup" ? 0 : 1,
+              clientX: e.clientX, clientY: r.top + r.height * 0.4 }));
+          };
+        pc.onpointerdown = (e) => {
+          pc.setPointerCapture(e.pointerId);
+          pc.style.cursor = "grabbing";
+          snd("pointerdown", e);
+          pc.onpointermove = (m) => snd("pointermove", m);
+          pc.onpointerup = pc.onpointercancel = (u) => {
+            pc.onpointermove = null;
+            pc.style.cursor = "";
+            snd("pointerup", u);
+          };
+        };
         const gp = p.appendChild(document.createElement("div"));
         gp.className = "sgrip";
         gp.onpointerdown = (e) => {
