@@ -2800,8 +2800,9 @@
          read again every 10 min; absent = no pane */
       let showI = true;
       const indM = new Map(),
-        /* bar ms -> 1 / -1: a day's 2 highest / 2 lowest peaks of
-           the value, each the extreme of the hour each side */
+        /* bar ms -> 1 / -1: a day's 2 highest peaks of the value /
+           2 lowest of its low line, each the extreme of the hour
+           each side */
         indPk = new Map();
       function setShowI(v) {
         showI = !!v;
@@ -2816,12 +2817,15 @@
           Object.entries(window.I || {}).forEach(([d, r]) => {
             const t = Date.parse(d + "T00:00Z");
             r.forEach(([m, ...x]) => indM.set(t + m * 6e4, x));
-            [1, -1].forEach((k) => r.map((x, i) => i)
-              .filter((i) => r.every((y, j) => Math.abs(j - i) > 12 ||
-                j === i || (j < i ? k * y[1] < k * r[i][1]
-                  : k * y[1] <= k * r[i][1])))
-              .sort((a, b) => k * (r[b][1] - r[a][1])).slice(0, 2)
-              .forEach((i) => indPk.set(t + r[i][0] * 6e4, k)));
+            [1, -1].forEach((k) => {
+              const c = k > 0 ? 1 : 2;
+              r.map((x, i) => i)
+                .filter((i) => r.every((y, j) => Math.abs(j - i) > 12 ||
+                  j === i || (j < i ? k * y[c] < k * r[i][c]
+                    : k * y[c] <= k * r[i][c])))
+                .sort((a, b) => k * (r[b][c] - r[a][c])).slice(0, 2)
+                .forEach((i) => indPk.set(t + r[i][0] * 6e4, k));
+            });
           });
           setShowI(showI);
           setTimeout(loadI, 600000);
@@ -6313,8 +6317,8 @@
                 );
               }
             });
-          /* I's peaks of each day on their candle: its 2 highest
-             (triangle under the low) and 2 lowest (over the high) */
+          /* I's peaks of each day over their candle's high: its 2
+             highest (green) and its low line's 2 lowest (red) */
           if (cfg.main && !side && showI && indPk.size) {
             g.save();
             g.beginPath();
@@ -6327,13 +6331,13 @@
                 t += 3e5) {
                 const k = indPk.get(t),
                   xm = o.x + o.w / 2,
-                  y = k > 0 ? Y(o.c.l) + 5 : Y(o.c.h) - 5;
+                  y = Y(o.c.h) - 5;
                 if (!k) continue;
-                g.fillStyle = k > 0 ? "#00695c" : "#8e0000";
+                g.fillStyle = k > 0 ? "#00c853" : "#ff1744";
                 g.beginPath();
                 g.moveTo(xm, y);
-                g.lineTo(xm - 6, y + 10 * k);
-                g.lineTo(xm + 6, y + 10 * k);
+                g.lineTo(xm - 6, y - 10);
+                g.lineTo(xm + 6, y - 10);
                 g.fill();
               }
             });
