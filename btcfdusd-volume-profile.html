@@ -662,7 +662,7 @@
                   <button
                     id="ioTog"
                     class="a"
-                    title="O: circles in place of the line, on the 5m close where a signal starts. Green: the close goes over the line; purple: the price over the bell before the latest by more than the day's vol; bold: the close over the line"
+                    title="O: circles in place of the line, on each 5m close with a signal. Green: the close over the line; purple: the price over the bell before the latest by more than the day's vol (bold: the close over the line too)"
                   >
                     O
                   </button></span
@@ -2949,7 +2949,7 @@
       /* I: an indicator per 5m bar (indM: bar ms -> [value, lowest,
          highest]) from i.js,
          read again every 10 min; absent = no pane */
-      /* O: circles on the closes where the line's signals start, in
+      /* O: a circle on each close with a signal of the line, in
          place of the line */
       let showI = true,
         showIO = true;
@@ -6589,23 +6589,22 @@
                   td = blDay(dS)[Math.floor((t - dS) / TPO_MS)],
                   A = td && (blDay(dS - 864e5)[48] || []).concat(td);
                 return { x: o.x + o.w / 2, y: Y(v), on: k5[a - 1].c > v,
-                  c: k5[a - 1].c, kn: !!A,
+                  c: k5[a - 1].c,
                   bell: !!A && A.length > 1 &&
                     k5[a - 1].c - A[A.length - 2] > volFor(dS) };
               });
-              /* O: no line; a circle on the close where a signal
-                 starts (the close going over the line; purple
-                 starting, its bells known the bar before), in the
-                 line's colour, bold as the line would be */
+              /* O: no line; a circle on each closed bar's close with
+                 a signal (over the line: bold; purple), in the
+                 line's colour, sized to the bar */
               if (showIO)
                 pts.forEach((q, i) => {
-                  const r = pts[i - 1];
-                  if (!q || !r || !((q.on && !r.on) ||
-                    (q.bell && !r.bell && r.kn))) return;
+                  if (!q || !i || !(q.on || q.bell)) return;
+                  const o = geo[i - 1],
+                    rad = Math.max(2.5, Math.min(6, o.w / 2));
                   g.strokeStyle = q.bell ? "#aa00ff" : "#00c853";
-                  g.lineWidth = q.on ? 3 : 1.5;
+                  g.lineWidth = rad / (q.on ? 2 : 4);
                   g.beginPath();
-                  g.arc(r.x, Y(q.c), 6, 0, 2 * Math.PI);
+                  g.arc(o.x + o.w / 2, Y(q.c), rad, 0, 2 * Math.PI);
                   g.stroke();
                 });
               else [[false, "#00c853"], [true, "#aa00ff"]].forEach(([bl, col]) =>
