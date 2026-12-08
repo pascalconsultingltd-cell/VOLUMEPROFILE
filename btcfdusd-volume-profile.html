@@ -5256,7 +5256,7 @@
                   yT = Y((r + 1) * P.step);
                 if (Math.abs(xb - xa) < 0.5 || !b[3]) return;
                 sb.rect(b[3] > 0 ? `rgba(8,153,129,${aS})`
-                  : `rgba(229,57,53,${aS})`, Math.min(xa, xb), yT,
+                  : `rgba(0,0,0,${aS})`, Math.min(xa, xb), yT,
                   Math.abs(xb - xa), Y(r * P.step) - yT);
               });
             };
@@ -5332,9 +5332,9 @@
               if (cr - vr <= 0 || xb - xa < 0.25 || yT > botV ||
                 yT + rowH < top)
                 return;
-              nb.rect(!b || !b[3] ? "rgba(67,70,81,.45)"
+              nb.rect(!b || !b[3] ? "rgba(138,148,163,.45)"
                 : b[3] > 0 ? `rgba(8,153,129,${aL})`
-                  : `rgba(229,57,53,${aL})`,
+                  : `rgba(0,0,0,${aL})`,
                 xa, yT, xb - xa, Y(r * P.step) - yT);
             });
             /* D's: what a row's delta lacks vs its D curve, in
@@ -5353,13 +5353,13 @@
                 yT > botV || yT + rowH < top)
                 return;
               nb.rect(b[3] > 0 ? `rgba(8,153,129,${aL})`
-                : `rgba(229,57,53,${aL})`, xa, yT, xb - xa,
+                : `rgba(0,0,0,${aL})`, xa, yT, xb - xa,
                 Y(r * P.step) - yT);
             });
             if (!vpTL) nb.fill();
             /* BF: the lead wing's empty part, from its closed
                volume to the curve, over the other fills: blue, to
-               stand out on green and red bells */
+               stand out on green and black bells */
             const bf = bellFill(P, sp, vw, kv, vf, dm);
             const lb = batch();
             bf.ps.forEach((F) => F.lead.forEach((r) => {
@@ -5471,8 +5471,8 @@
                 bs = sd > 0 ? sp : dc.ps, cm = sd > 0 ? exp : dc,
                 vm = sd > 0 ? vw.rw : dp, B = sd > 0 ? bf : bfD,
                 ld = (B.ps.find((F) => F.S === X) || { lead: [] }).lead,
-                col = (al) => !mv ? `rgba(67,70,81,${al})` : mv > 0
-                  ? `rgba(8,153,129,${al})` : `rgba(229,57,53,${al})`;
+                col = (al) => !mv ? `rgba(138,148,163,${al})` : mv > 0
+                  ? `rgba(8,153,129,${al})` : `rgba(0,0,0,${al})`;
               g.beginPath();
               g.moveTo(xa, Y(px + 3 * sg));
               for (let k = -30; k <= 30; k++)
@@ -5509,7 +5509,7 @@
             g.restore();
             /* P's and D's ranked by age together, 1 = oldest, out of
                each bell past its BS dot (P's right, D's left); green
-               above the one before (1: the day before's last), red
+               above the one before (1: the day before's last), black
                below */
             g.save();
             g.font = "bold 12px ui-monospace,Menlo,monospace";
@@ -5521,8 +5521,8 @@
               const r = Math.floor(px / P.step), x = vpTL
                 ? tlX(a) + tlW(sd) + 24 : sd > 0
                 ? cX(r) + 24 : xLf((dc.get(r) || 0) * kv * vs) - 24;
-              g.fillStyle = !mv ? "#000"
-                : mv > 0 ? "#089981" : "#e53935";
+              g.fillStyle = !mv ? "#8a94a3"
+                : mv > 0 ? "#089981" : "#000";
               g.strokeText(i + 1, x, Y(px));
               g.fillText(i + 1, x, Y(px));
             });
@@ -6303,7 +6303,7 @@
           }
           /* PB (main chart): each P Bell, from its birth to
              its death (or now), on its price close by close:
-             green / red, born above / below the
+             green / black, born above / below the
              latest P Bell alive then (else the latest before),
              grey with none; a dot at birth, a tick at death */
           if (cfg.main && showPB && !side && geo.length) {
@@ -6338,7 +6338,7 @@
                   o.death >= b.birth),
                 ref = (alive.length ? alive : pre).pop(),
                 mv = ref ? Math.sign(b.px - pAt(ref, b.birth)) : 0,
-                col = mv > 0 ? "#089981" : mv < 0 ? "#e53935"
+                col = mv > 0 ? "#089981" : mv < 0 ? "#000"
                   : "#8a94a3";
               const seg = (dy, w, c) => {
                 g.strokeStyle = c;
