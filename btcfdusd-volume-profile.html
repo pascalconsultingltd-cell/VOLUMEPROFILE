@@ -6595,12 +6595,12 @@
               });
               /* O: no line; a circle on each closed bar's close with
                  a signal (over the line: bold; purple), in the
-                 line's colour, sized to the bar */
+                 line's colour, one size (the equal bar width's) */
               if (showIO)
                 pts.forEach((q, i) => {
                   if (!q || !i || !(q.on || q.bell)) return;
                   const o = geo[i - 1],
-                    rad = Math.max(2.5, Math.min(6, o.w / 2));
+                    rad = Math.max(2.5, Math.min(6, sw / 2));
                   g.strokeStyle = q.bell ? "#aa00ff" : "#00c853";
                   g.lineWidth = rad / (q.on ? 2 : 4);
                   g.beginPath();
