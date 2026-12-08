@@ -2391,7 +2391,8 @@
        * an alert on each new up / down highlight until
        * unticked (main and 15s: big-candle dots; ZZ: the
        * main zigzag breaking the other way; MA: a 5m close
-       * crossing the green line (see maEv); PF: a column
+       * going over the green line, and the line turning bold
+       * purple (see maEv); PF: a column
        * crossing the IC channel's upper / lower line, and V95
        * boxes; VP: the live price out of today's bells' +/-
        * 1.96 sigma, and its dot: a bell's grid ending under
@@ -2428,37 +2429,60 @@
       } catch (e) {}
       /* drop alerts of windows gone (FB) */
       Object.keys(alerts).forEach((k) =>
-        (alName[k.split("|")[0]] && k !== "pf|calm") ||
+        (alName[k.split("|")[0]] && k !== "pf|calm" && k !== "ma|dn") ||
         delete alerts[k]);
-      /* MA: the last closed 5m close crossing the green line (the
-         mean of the last 20 closes + half the day's vol), on the
-         last two closed bars */
+      /* MA, on the last two closed bars: the green cross (up: the
+         last closed 5m close going over the green line, the mean of
+         the last 20 closes + half the day's vol) and bold purple
+         starting (bp: over the line and over the bell before the
+         latest by more than the day's vol, as the line is drawn) */
       function maEv() {
         const now = Date.now(),
           ev = [];
         let n = k5.length;
         while (n && k5[n - 1].t + 3e5 > now) n--;
         if (n < 22) return null;
-        /* [over, the line] once bar e - 1 has closed */
+        /* [over, the line, bold purple] once bar e - 1 has closed;
+           purple not known (null) until the bells of its 30m close
+           are worked out */
         const st = (e) => {
           if (k5[e - 20].t !== k5[e - 1].t - 57e5) return null;
           let sum = 0;
           for (let j = e - 20; j < e; j++) sum += k5[j].c;
-          const v = sum / 20 +
-            0.5 * (volOfDay(dayOf(k5[e - 1].t + 3e5)) || volN);
-          return [k5[e - 1].c > v, v];
+          const t = k5[e - 1].t + 3e5,
+            dS = dayOf(t),
+            vol = volOfDay(dS) || volN,
+            v = sum / 20 + 0.5 * vol,
+            c = k5[e - 1].c,
+            td = blDay(dS)[Math.floor((t - dS) / TPO_MS)],
+            A = td && (blDay(dS - 864e5)[48] || []).concat(td);
+          return [c > v, v, td ? c > v && A.length > 1 &&
+            c - A[A.length - 2] > vol : null];
         };
         for (let e = n - 1; e <= n; e++) {
           const a = st(e),
             b = st(e - 1);
-          if (a && b && a[0] !== b[0])
-            ev.push({ id: "ma" + k5[e - 1].t, up: a[0],
-              txt: (a[0] ? "over " : "under ") + a[1].toFixed(0) });
+          if (!a || !b) continue;
+          if (a[0] && !b[0])
+            ev.push({ id: "ma" + k5[e - 1].t, up: true,
+              txt: "over " + a[1].toFixed(0) });
+          if (a[2] && b[2] === false)
+            ev.push({ id: "mp" + k5[e - 1].t, dir: "bp", up: true,
+              txt: "bold purple " + k5[e - 1].c.toFixed(0) });
         }
         return { ctx: "ma", ev };
       }
       function alEvents(w) {
-        if (w === "ma") return maEv();
+        if (w === "ma") {
+          /* bold purple: the bells of the last 30m close are worked
+             out while drawing (a background tab skips frames) */
+          const t = Math.floor(Date.now() / 3e5) * 3e5,
+            dS = dayOf(t);
+          if (alerts["ma|bp"] && charts[0] &&
+            blDay(dS)[Math.floor((t - dS) / TPO_MS)] === undefined)
+            charts[0].draw();
+          return maEv();
+        }
         /* PF: worked out while drawing too */
         if (w === "pf") {
           if (!charts[0]) return null;
@@ -5750,7 +5774,8 @@
             izo = (IZ - 1) * 16;
           /* alert toggles left of it: up / down triangles,
              filled green / black while armed; row = 0 or 1
-             (under), lb = a name on their left */
+             (under), lb = a name on their left. MA: the green
+             cross, and bold purple (bp) in place of down */
           const alIcons = (w, xr, row = 0, lb) => {
             if (lb) {
               g.font = "10px ui-monospace,Menlo,monospace";
@@ -5759,10 +5784,11 @@
               g.textBaseline = "middle";
               g.fillText(lb, xr - 58 - izo, top + 9.5 + row * 18);
             }
-            ["dn", "up"].forEach((dir, i) => {
+            [w === "ma" ? "bp" : "dn", "up"].forEach((dir, i) => {
               const x = xr - 36 - izo - i * 18,
                 y = top + 3 + row * 18,
-                up = dir === "up",
+                up = dir !== "dn",
+                col = dir === "bp" ? "#aa00ff" : up ? "#089981" : "#000",
                 on = alerts[w + "|" + dir];
               icons.push({
                 k: "a|" + w + "|" + dir,
@@ -5779,12 +5805,8 @@
               g.lineTo(x + 6, up ? y + 2 : y + 11);
               g.closePath();
               g.lineWidth = 1.2;
-              g.strokeStyle = on
-                ? up
-                  ? "#089981"
-                  : "#000"
-                : "#b4bdc8";
-              g.fillStyle = up ? "#089981" : "#000";
+              g.strokeStyle = on ? col : "#b4bdc8";
+              g.fillStyle = col;
               if (on) g.fill();
               else g.stroke();
               g.restore();
