@@ -6334,6 +6334,26 @@
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
+            /* a green strip at the foot of the chart while the last
+               closed 5m close is over the mean of the last 20 by
+               more than half the day's vol (closed bars only) */
+            g.fillStyle = "#00c853";
+            geo.forEach((o, i) => {
+              const t = Math.floor(o.c.t / 3e5) * 3e5;
+              let a = 0,
+                b = k5.length;
+              while (a < b) {
+                const m = (a + b) >> 1;
+                if (k5[m].t < t) a = m + 1;
+                else b = m;
+              }
+              if (a < 20 || k5[a - 20].t !== t - 6e6) return;
+              let sum = 0;
+              for (let j = a - 20; j < a; j++) sum += k5[j].c;
+              if (k5[a - 1].c - sum / 20 > 0.5 * volFor(dayOf(t)))
+                g.fillRect(o.x, bot - 5, (i + 1 < geo.length
+                  ? geo[i + 1].x : o.x + o.w) - o.x, 5);
+            });
             geo.forEach((o, i) => {
               const e = i + 1 < geo.length ? geo[i + 1].c.t
                 : o.c.t + 3e5;
