@@ -443,11 +443,10 @@
       .sgrip::after {
         content: "";
         position: absolute;
-        left: 0;
-        right: 0;
-        top: 2px;
-        height: 4px;
-        border-radius: 2px;
+        left: -1px;
+        right: -1px;
+        top: 1px;
+        height: 6px;
         background: #dde2e8;
       }
       .sgrip:hover::after,
@@ -6260,7 +6259,7 @@
           /* the time strip greyish, as the panes' dividers */
           if (cfg.main && !side) {
             g.fillStyle = "#dde2e8";
-            g.fillRect(x0, bot + 2, px0 - x0, 15);
+            g.fillRect(x0, bot + 1, px0 - x0, subH ? 26 : 16);
           }
           g.fillStyle = "#6b7684";
           g.textAlign = "center";
