@@ -552,6 +552,13 @@
                 PB
               </button
               ><button
+                id="bxTog"
+                class="a"
+                title="Bell boxes: each P Bell on the chart as a box, from its birth to its death (alive: to now), from its price - 1.96 sigma to + 1.96 sigma"
+              >
+                BX
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -2791,6 +2798,13 @@
       function setShowPB(v) {
         showPB = !!v;
         $("pbTog").className = showPB ? "a" : "";
+        schedule();
+      }
+      /* BX: P Bells as boxes on the main chart */
+      let showBX = true;
+      function setShowBX(v) {
+        showBX = !!v;
+        $("bxTog").className = showBX ? "a" : "";
         schedule();
       }
       /* Miss: P and D bells, missing part from the axis */
@@ -6340,7 +6354,11 @@
              green / black, born above / below the
              latest P Bell alive then (else the latest before),
              grey with none; a dot at birth, a tick at death */
-          if (cfg.main && showPB && !side && geo.length) {
+          /* BX: each P Bell as a box in PB's colour, from its birth
+             to its death (alive: to now, its day's end at most; open
+             on the right while it lives), from its price - 1.96 sigma
+             to + 1.96 sigma, stepping with its price close by close */
+          if (cfg.main && (showPB || showBX) && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t
                 : 3e5,
               xAt = (t) => {
@@ -6374,6 +6392,48 @@
                 mv = ref ? Math.sign(b.px - pAt(ref, b.birth)) : 0,
                 col = mv > 0 ? "#089981" : mv < 0 ? "#000"
                   : "#8a94a3";
+              if (showBX) {
+                const d = 1.96 * b.sigma, nw = NOW(),
+                  dE = dayOf(b.birth - 1) + DAY,
+                  tE = geo[geo.length - 1].c.t + iv,
+                  bp = b.path.concat([[b.death || Math.min(nw, dE),
+                    b.last]]),
+                  xB = (t) => t >= tE ? px0 : xAt(t),
+                  /* rs: [from, to, price] runs, one outline: the top
+                     right to left, the left edge, the bottom back */
+                  box = (rs, open) => {
+                    if (!rs.length) return;
+                    g.beginPath();
+                    for (let i = rs.length - 1; i >= 0; i--) {
+                      g.lineTo(rs[i][1], Y(rs[i][2] + d));
+                      g.lineTo(rs[i][0], Y(rs[i][2] + d));
+                    }
+                    rs.forEach(([xa, xb, p]) => {
+                      g.lineTo(xa, Y(p - d));
+                      g.lineTo(xb, Y(p - d));
+                    });
+                    g.globalAlpha = 0.05;
+                    g.fill();
+                    if (!open) g.closePath();
+                    g.globalAlpha = 0.6;
+                    g.stroke();
+                  };
+                g.strokeStyle = g.fillStyle = col;
+                g.lineWidth = 1.5;
+                let rs = [];
+                for (let k = 0, e; k + 1 < bp.length; k = e) {
+                  e = k + 1;
+                  /* "x": dead from there till its rebirth */
+                  if (bp[k][2] === "x") { box(rs); rs = []; continue; }
+                  while (e + 1 < bp.length && bp[e][2] !== "x" &&
+                    bp[e][1] === bp[k][1]) e++;
+                  const xa = xB(bp[k][0]), xb = xB(bp[e][0]);
+                  if (xb > xa) rs.push([xa, xb, bp[k][1]]);
+                }
+                box(rs, !b.death && nw < dE);
+                g.globalAlpha = 0.75;
+              }
+              if (!showPB) return;
               const seg = (dy, w, c) => {
                 g.strokeStyle = c;
                 g.lineWidth = w;
@@ -9189,7 +9249,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 59;
+      const DEFAULTS_VER = 60;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9220,6 +9280,7 @@
           vpMiss,
           vpTL,
           showPB,
+          showBX,
           showBZ,
           showOI,
           showTO,
@@ -9292,6 +9353,9 @@
         /* PB: off by default since version 53 */
         if (st.dv >= 53 && typeof st.showPB === "boolean")
           setShowPB(st.showPB);
+        /* BX: on by default since version 60 */
+        if (st.dv >= 60 && typeof st.showBX === "boolean")
+          setShowBX(st.showBX);
         /* BZ: off by default since version 53 */
         if (st.dv >= 53 && typeof st.showBZ === "boolean")
           setShowBZ(st.showBZ);
@@ -9526,6 +9590,7 @@
       $("missTog").onclick = () => setVpMiss(!vpMiss);
       $("tlTog").onclick = () => setVpTL(!vpTL);
       $("pbTog").onclick = () => setShowPB(!showPB);
+      $("bxTog").onclick = () => setShowBX(!showBX);
       $("bzTog").onclick = () => setShowBZ(!showBZ);
       $("oiTog").onclick = () => setShowOI(!showOI);
       $("tdTog").onclick = () => setShowTD(!showTD);
