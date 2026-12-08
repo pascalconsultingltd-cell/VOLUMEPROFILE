@@ -5134,20 +5134,25 @@
                body open to close (today: live), green up, black
                down; rk = the P's and D's ages (rank written at the
                end) */
-            /* TL: tlW = a bell's curve width; tlX = its axis, the
+            /* TL: tlW = a bell's curve width (P's and D's alike:
+               both hold VOL_MASS); tlPk = the volume of a bell's peak
+               row, drawn tlW wide: the one scale of the day's volume
+               and of the bells' fills; tlX = a bell's axis, the
                day's bells from the oldest (the room's left, after
                the volume's column tlV) to the newest (its tip, dot
                and number end at the right) */
             let tlC, tlM, tlR;
             const rk = [],
-              tlV = 0.7 * colW,
-              tlW = (sd) => (sd > 0 ? 0.5 : 0.32) * colW,
+              tlV = 0.75 * colW,
+              tlW = 0.35 * colW,
+              tlC0 = 2 * ncdf((P.step * 0.6408) / vf) - 1,
+              tlPk = VOL_MASS * kv * tlC0,
               tlX = (a) => {
                 tlR = tlR || [Math.min(...rk.map((e) => e[0])),
                   Math.max(...rk.map((e) => e[0]))];
                 return cx0 - lmK * colW + 3 + tlV + (tlR[1] > tlR[0]
                   ? (Math.min(tlR[1], a) - tlR[0]) / (tlR[1] - tlR[0]) : 0) *
-                  Math.max(0, (1 + lmK) * colW - 0.5 * colW - 46 - tlV);
+                  Math.max(0, (1 + lmK) * colW - tlW - 46 - tlV);
               };
             {
               /* its first / last 15m candle, by binary search */
@@ -5401,11 +5406,11 @@
             }
             /* TL: each bell's own normal curve (1 vol = its 80%
                band) from an axis at its age (oldest left, newest
-               right), in its number's colour; D's smaller and
-               dashed. On its
-               rows (those nearest it, 3 sigma): the filled share of
-               the curve stronger, the lead wing's empty part red
-               (closed volume, as BF) */
+               right), in its number's colour; D's dashed. On its
+               rows (those nearest it, 3 sigma): its volume (a D's:
+               the volume over the P's curves) stronger, at the day
+               volume's scale and capped at the curve; the lead
+               wing's empty part red (closed volume, as BF) */
             /* TL: the bells within the day's candle, see-through:
                from the leftmost bell's axis to the rightmost bell's
                tip, body open to close (today: live), the wick high to
@@ -5415,7 +5420,7 @@
                 xl = rk.length ? Math.min(...rk.map((e) => tlX(e[0])))
                   : cx0 - lmK * colW + 3 + tlV,
                 xr = rk.length ? Math.max(...rk.map((e) =>
-                  tlX(e[0]) + tlW(e[5]))) : cx0 + colW - 5,
+                  tlX(e[0]) + tlW)) : cx0 + colW - 5,
                 yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
               tlM = xl;
               g.strokeStyle = g.fillStyle = o != null && c < o
@@ -5443,20 +5448,21 @@
             }
             /* the day's volume, every row: grey, leftward from the
                candle's left edge (the wicks' line), clear of the
-               bells, at the bells' own scale: a P Bell's peak row =
-               its curve's width, past it on a log scale (to tlV at
-               most); tlF = a volume's width, for the hover */
+               bells, at the bells' own scale: a row's bar = its
+               fills in the bells, side by side (a P's and a D's
+               when both hold it); past two bells' peak on a log
+               scale (to tlV at most); tlF = a volume's width, for
+               the hover */
             P.tlF = null;
             if (vpTL && tlM != null) {
-              const sg = vf / 1.2816, w = tlW(1), lg = 0.05 * colW,
-                pk = VOL_MASS * kv * (2 * ncdf(P.step / 2 / sg) - 1),
+              const w = 2 * tlW, lg = 0.02 * colW,
                 f = (v) => {
-                  const x = (v / pk) * w;
+                  const x = (v / tlPk) * tlW;
                   return Math.min(tlV,
                     x <= w ? x : w + lg * Math.log1p((x - w) / lg));
                 };
               g.fillStyle = "rgba(67,70,81,.35)";
-              if (pk > 0) {
+              if (tlPk > 0) {
                 Object.assign(P, { tlM, tlF: f });
                 vw.rw.forEach((v, r) => {
                   const yT = Y((r + 1) * P.step);
@@ -5465,11 +5471,11 @@
               }
             }
             if (vpTL) rk.forEach(([a, , px, mv, X, sd]) => {
-              const xa = tlX(a), sg = vf / 1.2816, w = tlW(sd),
+              const xa = tlX(a), sg = vf / 1.2816, w = tlW,
                 st = P.step, r0 = Math.floor(px / st),
                 cell = (r) => ncdf(((r + 1) * st - px) / sg) -
                   ncdf((r * st - px) / sg),
-                bs = sd > 0 ? sp : dc.ps, cm = sd > 0 ? exp : dc,
+                bs = sd > 0 ? sp : dc.ps,
                 vm = sd > 0 ? vw.rw : dp, B = sd > 0 ? bf : bfD,
                 ld = (B.ps.find((F) => F.S === X) || { lead: [] }).lead,
                 col = (al) => !mv ? `rgba(138,148,163,${al})` : mv > 0
@@ -5488,10 +5494,9 @@
                 const c = (r + 0.5) * st;
                 if (Math.abs(c - px) > 3 * sg || bs.some((O) =>
                   Math.abs(c - O.px) < Math.abs(c - px))) continue;
-                const cw = (w * cell(r)) / cell(r0),
-                  cv = (cm.get(r) || 0) * kv, v = vm.get(r) || 0,
+                const cw = (w * cell(r)) / tlC0, v = vm.get(r) || 0,
                   yT = Y((r + 1) * st), h = Y(r * st) - yT,
-                  fr = (u) => cv > 0 ? cw * Math.min(1, u / cv) : 0;
+                  fr = (u) => tlPk > 0 ? Math.min(cw, (u / tlPk) * w) : 0;
                 g.fillStyle = col(0.5);
                 g.fillRect(xa, yT, fr(v), h);
                 if (ld.includes(r) && cw - fr(B.rw.get(r) || 0) > 0.5) {
@@ -5520,7 +5525,7 @@
             g.lineWidth = 3;
             rk.forEach(([a, , px, mv, , sd], i) => {
               const r = Math.floor(px / P.step), x = vpTL
-                ? tlX(a) + tlW(sd) + 24 : sd > 0
+                ? tlX(a) + tlW + 24 : sd > 0
                 ? cX(r) + 24 : xLf((dc.get(r) || 0) * kv * vs) - 24;
               g.fillStyle = !mv ? "#8a94a3"
                 : mv > 0 ? "#089981" : "#000";
@@ -5558,10 +5563,10 @@
                 };
               P.bsDots = [];
               sp.forEach((S) => pin(S, "P", vpTL
-                ? tlX(ag(S)) + tlW(1) + 9
+                ? tlX(ag(S)) + tlW + 9
                 : cX(Math.floor(S.px / P.step)) + 9));
               (dc.ps || []).forEach((Q) => pin(Q, "D", vpTL
-                ? tlX(ag(Q)) + tlW(-1) + 9 : xLf(
+                ? tlX(ag(Q)) + tlW + 9 : xLf(
                 (dc.get(Math.floor(Q.px / P.step)) || 0) * kv * vs) -
                 9));
             }
