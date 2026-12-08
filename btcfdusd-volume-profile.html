@@ -443,15 +443,16 @@
       .sgrip::after {
         content: "";
         position: absolute;
-        left: 30%;
-        right: 30%;
-        top: 3px;
-        height: 2px;
-        border-radius: 1px;
+        left: 0;
+        right: 0;
+        top: 2px;
+        height: 4px;
+        border-radius: 2px;
+        background: #dde2e8;
       }
       .sgrip:hover::after,
       .sgrip:active::after {
-        background: #1565c0;
+        background: #9aa5b1;
       }
       .subp.on {
         display: block;
@@ -6256,6 +6257,11 @@
           /* time labels: on the 6-hour lines when there are
              at least two of them, else every few candles */
 
+          /* the time strip greyish, as the panes' dividers */
+          if (cfg.main && !side) {
+            g.fillStyle = "#dde2e8";
+            g.fillRect(x0, bot + 2, px0 - x0, 15);
+          }
           g.fillStyle = "#6b7684";
           g.textAlign = "center";
           const every = Math.ceil(vis.length / 8);
@@ -9175,12 +9181,21 @@
         const gp = p.appendChild(document.createElement("div"));
         gp.className = "sgrip";
         gp.onpointerdown = (e) => {
+          /* up = the pane shown over it (it gives or takes the
+             height, so only this divider moves); none over the top
+             pane: the chart does */
+          let up = p.previousElementSibling;
+          while (up && !up.classList.contains("on"))
+            up = up.previousElementSibling;
           const y0 = e.clientY,
-            h0 = p.offsetHeight;
+            h0 = p.offsetHeight,
+            u0 = up ? up.offsetHeight : 1e9;
           gp.setPointerCapture(e.pointerId);
           gp.onpointermove = (m) => {
-            p.style.height =
-              Math.max(40, Math.min(500, h0 + y0 - m.clientY)) + "px";
+            const d = Math.max(40 - h0,
+              Math.min(500 - h0, u0 - 40, y0 - m.clientY));
+            p.style.height = h0 + d + "px";
+            if (up) up.style.height = u0 - d + "px";
             schedule();
           };
           gp.onpointerup = () => (gp.onpointermove = null);
