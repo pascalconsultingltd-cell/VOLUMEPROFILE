@@ -6334,26 +6334,38 @@
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
-            /* a green strip at the foot of the chart while the last
-               closed 5m close is over the mean of the last 20 by
-               more than half the day's vol (closed bars only) */
-            g.fillStyle = "#00c853";
-            geo.forEach((o, i) => {
-              const t = Math.floor(o.c.t / 3e5) * 3e5;
-              let a = 0,
-                b = k5.length;
-              while (a < b) {
-                const m = (a + b) >> 1;
-                if (k5[m].t < t) a = m + 1;
-                else b = m;
-              }
-              if (a < 20 || k5[a - 20].t !== t - 6e6) return;
-              let sum = 0;
-              for (let j = a - 20; j < a; j++) sum += k5[j].c;
-              if (k5[a - 1].c - sum / 20 > 0.5 * volFor(dayOf(t)))
-                g.fillRect(o.x, bot - 5, (i + 1 < geo.length
-                  ? geo[i + 1].x : o.x + o.w) - o.x, 5);
-            });
+            /* the green line: the mean of the last 20 closed 5m
+               closes + half the day's vol (closed bars only); thick
+               while the last close is over it */
+            {
+              const pts = geo.map((o) => {
+                const t = Math.floor(o.c.t / 3e5) * 3e5;
+                let a = 0,
+                  b = k5.length;
+                while (a < b) {
+                  const m = (a + b) >> 1;
+                  if (k5[m].t < t) a = m + 1;
+                  else b = m;
+                }
+                if (a < 20 || k5[a - 20].t !== t - 6e6) return null;
+                let sum = 0;
+                for (let j = a - 20; j < a; j++) sum += k5[j].c;
+                const v = sum / 20 + 0.5 * volFor(dayOf(t));
+                return { x: o.x + o.w / 2, y: Y(v), on: k5[a - 1].c > v };
+              });
+              g.strokeStyle = "#00c853";
+              [1, 3].forEach((w) => {
+                g.lineWidth = w;
+                g.beginPath();
+                pts.forEach((q, i) => {
+                  const r = pts[i - 1];
+                  if (!q || !r || (w > 1 && !(q.on && r.on))) return;
+                  g.moveTo(r.x, r.y);
+                  g.lineTo(q.x, q.y);
+                });
+                g.stroke();
+              });
+            }
             geo.forEach((o, i) => {
               const e = i + 1 < geo.length ? geo[i + 1].c.t
                 : o.c.t + 3e5;
