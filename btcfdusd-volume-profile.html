@@ -554,7 +554,7 @@
               ><button
                 id="bxTog"
                 class="a"
-                title="Bell boxes: each P Bell on the chart as a box, from its birth to its death (alive: to now), from its price - 1.96 sigma to + 1.96 sigma"
+                title="Bell boxes: the VP's numbered bells on the chart, side by side through their day: the first from the day's start, each to half way to the next one's time, the last to the day's end; its price - 1.96 sigma to + 1.96 sigma (D Bells dashed)"
               >
                 BX
               </button
@@ -2800,8 +2800,11 @@
         $("pbTog").className = showPB ? "a" : "";
         schedule();
       }
-      /* BX: P Bells as boxes on the main chart */
+      /* BX: the VP's numbered bells as boxes on the main chart; vpBx:
+         day -> its bells by age, [age, price, move, side, sigma]
+         (from the VP's draw) */
       let showBX = true;
+      const vpBx = new Map();
       function setShowBX(v) {
         showBX = !!v;
         $("bxTog").className = showBX ? "a" : "";
@@ -5612,6 +5615,8 @@
                 9));
             }
             if (rk.length) rkEnd.set(P.dS, rk[rk.length - 1][2]);
+            vpBx.set(P.dS, rk.filter((e) => e[0] < 99)
+              .map((e) => [e[0], e[2], e[3], e[5], vf / 1.2816]));
             /* a turn day (its first bell's colour is not the day
                before's last bell's): a gold round half a vol over its
                high */
@@ -6354,11 +6359,7 @@
              green / black, born above / below the
              latest P Bell alive then (else the latest before),
              grey with none; a dot at birth, a tick at death */
-          /* BX: each P Bell as a box in PB's colour, from its birth
-             to its death (alive: to now, its day's end at most; open
-             on the right while it lives), from its price - 1.96 sigma
-             to + 1.96 sigma, stepping with its price close by close */
-          if (cfg.main && (showPB || showBX) && !side && geo.length) {
+          if (cfg.main && showPB && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t
                 : 3e5,
               xAt = (t) => {
@@ -6392,48 +6393,6 @@
                 mv = ref ? Math.sign(b.px - pAt(ref, b.birth)) : 0,
                 col = mv > 0 ? "#089981" : mv < 0 ? "#000"
                   : "#8a94a3";
-              if (showBX) {
-                const d = 1.96 * b.sigma, nw = NOW(),
-                  dE = dayOf(b.birth - 1) + DAY,
-                  tE = geo[geo.length - 1].c.t + iv,
-                  bp = b.path.concat([[b.death || Math.min(nw, dE),
-                    b.last]]),
-                  xB = (t) => t >= tE ? px0 : xAt(t),
-                  /* rs: [from, to, price] runs, one outline: the top
-                     right to left, the left edge, the bottom back */
-                  box = (rs, open) => {
-                    if (!rs.length) return;
-                    g.beginPath();
-                    for (let i = rs.length - 1; i >= 0; i--) {
-                      g.lineTo(rs[i][1], Y(rs[i][2] + d));
-                      g.lineTo(rs[i][0], Y(rs[i][2] + d));
-                    }
-                    rs.forEach(([xa, xb, p]) => {
-                      g.lineTo(xa, Y(p - d));
-                      g.lineTo(xb, Y(p - d));
-                    });
-                    g.globalAlpha = 0.05;
-                    g.fill();
-                    if (!open) g.closePath();
-                    g.globalAlpha = 0.6;
-                    g.stroke();
-                  };
-                g.strokeStyle = g.fillStyle = col;
-                g.lineWidth = 1.5;
-                let rs = [];
-                for (let k = 0, e; k + 1 < bp.length; k = e) {
-                  e = k + 1;
-                  /* "x": dead from there till its rebirth */
-                  if (bp[k][2] === "x") { box(rs); rs = []; continue; }
-                  while (e + 1 < bp.length && bp[e][2] !== "x" &&
-                    bp[e][1] === bp[k][1]) e++;
-                  const xa = xB(bp[k][0]), xb = xB(bp[e][0]);
-                  if (xb > xa) rs.push([xa, xb, bp[k][1]]);
-                }
-                box(rs, !b.death && nw < dE);
-                g.globalAlpha = 0.75;
-              }
-              if (!showPB) return;
               const seg = (dy, w, c) => {
                 g.strokeStyle = c;
                 g.lineWidth = w;
@@ -6467,6 +6426,50 @@
                 g.stroke();
               }
             });
+            g.restore();
+          }
+          /* BX (main chart): each day's numbered bells of the VP (P's
+             and D's by age) as boxes side by side: the first from the
+             day's start, each to half way between its time and the
+             next one's, the last to the day's end (today: now); its
+             price - 1.96 sigma to + 1.96 sigma, in its number's
+             colour with its number, a D's dashed. A past day's are
+             fixed, today's follow the VP */
+          if (cfg.main && showBX && !side && geo.length) {
+            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
+              xAt = (t) => {
+                const o = geoAt(t);
+                return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv)
+                  : x0;
+              };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.lineWidth = 1.5;
+            g.font = "10px ui-monospace,Menlo,monospace";
+            g.textAlign = "left";
+            g.textBaseline = "top";
+            vpBx.forEach((bs, dS) => {
+              const T = bs.map((e) => dS + (e[0] + 0.5) * TPO_MS);
+              bs.forEach(([, px, mv, sd, sg], i) => {
+                const xa = xAt(i ? (T[i - 1] + T[i]) / 2 : dS),
+                  xb = xAt(i + 1 < bs.length ? (T[i] + T[i + 1]) / 2
+                    : Math.min(dS + DAY, NOW())),
+                  yT = Y(px + 1.96 * sg),
+                  yB = Y(px - 1.96 * sg);
+                if (xb <= xa) return;
+                g.strokeStyle = g.fillStyle = mv > 0 ? "#089981"
+                  : mv < 0 ? "#000" : "#8a94a3";
+                g.globalAlpha = 0.05;
+                g.fillRect(xa, yT, xb - xa, yB - yT);
+                g.globalAlpha = 0.6;
+                g.setLineDash(sd < 0 ? [5, 4] : []);
+                g.strokeRect(xa, yT, xb - xa, yB - yT);
+                g.fillText(i + 1, xa + 4, yT + 3);
+              });
+            });
+            g.setLineDash([]);
             g.restore();
           }
           /* candles */
