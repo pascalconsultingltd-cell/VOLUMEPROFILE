@@ -658,6 +658,13 @@
                     title="i: an indicator per 5m candle, under the chart (from i.js)"
                   >
                     I
+                  </button>
+                  <button
+                    id="ioTog"
+                    class="a"
+                    title="O: circles in place of the line, on the 5m close where a signal starts. Green: the close goes over the line; purple: the price over the bell before the latest by more than the day's vol; bold: the close over the line"
+                  >
+                    O
                   </button></span
                 ></span
               ></span
@@ -2942,7 +2949,10 @@
       /* I: an indicator per 5m bar (indM: bar ms -> [value, lowest,
          highest]) from i.js,
          read again every 10 min; absent = no pane */
-      let showI = true;
+      /* O: circles on the closes where the line's signals start, in
+         place of the line */
+      let showI = true,
+        showIO = true;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
            (green), 2 lowest of its low line (red), 2 highest of
@@ -2953,6 +2963,11 @@
         showI = !!v;
         $("iTog").className = showI ? "a" : "";
         $("iPane").classList.toggle("on", showI && indM.size > 0);
+        schedule();
+      }
+      function setShowIO(v) {
+        showIO = !!v;
+        $("ioTog").className = showIO ? "a" : "";
         schedule();
       }
       function loadI() {
@@ -6574,10 +6589,26 @@
                   td = blDay(dS)[Math.floor((t - dS) / TPO_MS)],
                   A = td && (blDay(dS - 864e5)[48] || []).concat(td);
                 return { x: o.x + o.w / 2, y: Y(v), on: k5[a - 1].c > v,
+                  c: k5[a - 1].c, kn: !!A,
                   bell: !!A && A.length > 1 &&
                     k5[a - 1].c - A[A.length - 2] > volFor(dS) };
               });
-              [[false, "#00c853"], [true, "#aa00ff"]].forEach(([bl, col]) =>
+              /* O: no line; a circle on the close where a signal
+                 starts (the close going over the line; purple
+                 starting, its bells known the bar before), in the
+                 line's colour, bold as the line would be */
+              if (showIO)
+                pts.forEach((q, i) => {
+                  const r = pts[i - 1];
+                  if (!q || !r || !((q.on && !r.on) ||
+                    (q.bell && !r.bell && r.kn))) return;
+                  g.strokeStyle = q.bell ? "#aa00ff" : "#00c853";
+                  g.lineWidth = q.on ? 3 : 1.5;
+                  g.beginPath();
+                  g.arc(r.x, Y(q.c), 6, 0, 2 * Math.PI);
+                  g.stroke();
+                });
+              else [[false, "#00c853"], [true, "#aa00ff"]].forEach(([bl, col]) =>
                 [1, 3].forEach((w) => {
                   g.strokeStyle = col;
                   g.lineWidth = w;
@@ -9156,7 +9187,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 58;
+      const DEFAULTS_VER = 59;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9192,6 +9223,7 @@
           showTO,
           showTZ,
           showI,
+          showIO,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -9275,6 +9307,9 @@
         /* I: on by default since version 57 */
         if (st.dv >= 57 && typeof st.showI === "boolean")
           setShowI(st.showI);
+        /* O: on by default since version 59 */
+        if (st.dv >= 59 && typeof st.showIO === "boolean")
+          setShowIO(st.showIO);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -9566,6 +9601,7 @@
         };
       });
       $("iTog").onclick = () => setShowI(!showI);
+      $("ioTog").onclick = () => setShowIO(!showIO);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
