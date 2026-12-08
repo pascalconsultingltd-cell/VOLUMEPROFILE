@@ -5147,8 +5147,8 @@
                and number end at the right) */
             let tlC, tlM, tlR;
             const rk = [],
-              tlV = 0.75 * colW,
-              tlW = 0.35 * colW,
+              tlV = 0.87 * colW,
+              tlW = 0.42 * colW,
               tlC0 = 2 * ncdf((P.step * 0.6408) / vf) - 1,
               tlPk = VOL_MASS * kv * tlC0,
               tlX = (a) => {
@@ -5156,7 +5156,7 @@
                   Math.max(...rk.map((e) => e[0]))];
                 return cx0 - lmK * colW + 3 + tlV + (tlR[1] > tlR[0]
                   ? (Math.min(tlR[1], a) - tlR[0]) / (tlR[1] - tlR[0]) : 0) *
-                  Math.max(0, (1 + lmK) * colW - tlW - 46 - tlV);
+                  Math.max(0, (1 + lmK) * colW - tlW - 30 - tlV);
               };
             {
               /* its first / last 15m candle, by binary search */
@@ -5465,7 +5465,7 @@
                   return Math.min(tlV,
                     x <= w ? x : w + lg * Math.log1p((x - w) / lg));
                 };
-              g.fillStyle = "rgba(67,70,81,.35)";
+              g.fillStyle = "rgba(67,70,81,.18)";
               if (tlPk > 0) {
                 Object.assign(P, { tlM, tlF: f });
                 vw.rw.forEach((v, r) => {
