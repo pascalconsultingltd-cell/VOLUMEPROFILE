@@ -5358,7 +5358,7 @@
             });
             if (!vpTL) nb.fill();
             /* BF: the lead wing's empty part, from its closed
-               volume to the curve, over the other fills: blue, to
+               volume to the curve, over the other fills: red, to
                stand out on green and black bells */
             const bf = bellFill(P, sp, vw, kv, vf, dm);
             const lb = batch();
@@ -5369,7 +5369,7 @@
                 xb = vpMiss ? xR(cr - br) : xR(cr),
                 yT = Y((r + 1) * P.step);
               if (cr > br && xb - xa > 0.5)
-                lb.rect("rgba(30,90,220,.85)", xa, yT, xb - xa,
+                lb.rect("rgba(255,23,68,.85)", xa, yT, xb - xa,
                   Y(r * P.step) - yT);
             }));
             /* the same for the D Bells: their lead wing's empty
@@ -5390,7 +5390,7 @@
                 xb = vpMiss ? xLf(0) : xLf(br),
                 yT = Y((r + 1) * P.step);
               if (cr > br && xb - xa > 0.5)
-                lb.rect("rgba(30,90,220,.85)", xa, yT, xb - xa,
+                lb.rect("rgba(255,23,68,.85)", xa, yT, xb - xa,
                   Y(r * P.step) - yT);
             }));
             if (!vpTL) lb.fill();
@@ -5404,7 +5404,7 @@
                right), in its number's colour; D's smaller and
                dashed. On its
                rows (those nearest it, 3 sigma): the filled share of
-               the curve stronger, the lead wing's empty part blue
+               the curve stronger, the lead wing's empty part red
                (closed volume, as BF) */
             /* TL: the bells within the day's candle, see-through:
                from the leftmost bell's axis to the rightmost bell's
@@ -5494,7 +5494,7 @@
                 g.fillStyle = col(0.5);
                 g.fillRect(xa, yT, fr(v), h);
                 if (ld.includes(r) && cw - fr(B.rw.get(r) || 0) > 0.5) {
-                  g.fillStyle = "rgba(30,90,220,.85)";
+                  g.fillStyle = "rgba(255,23,68,.85)";
                   g.fillRect(xa + fr(B.rw.get(r) || 0), yT,
                     cw - fr(B.rw.get(r) || 0), h);
                 }
@@ -6247,7 +6247,8 @@
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
-            /* the VP lead wing blue, lighter so candles show */
+            /* blue (the VP shows the lead wing red), light so candles
+               show */
             g.fillStyle = "rgba(30,90,220,.55)";
             /* a zone still open: on to half way across the blank
                space right of the last candle */
