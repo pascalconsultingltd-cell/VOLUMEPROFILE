@@ -2318,7 +2318,8 @@
        * Alerts: on each window, the up / down triangles arm
        * an alert on each new up / down highlight until
        * unticked (main and 15s: big-candle dots; ZZ: the
-       * main zigzag breaking the other way; PF: a column
+       * main zigzag breaking the other way; MA: a 5m close
+       * crossing the green line (see maEv); PF: a column
        * crossing the IC channel's upper / lower line, and V95
        * boxes; VP: the live price out of today's bells' +/-
        * 1.96 sigma, and its dot: a bell's grid ending under
@@ -2336,6 +2337,7 @@
           mini: "15s",
           pf: "PF",
           zz: "ZZ",
+          ma: "MA",
           vp: "VP",
         };
       let alerts = {},
@@ -2356,7 +2358,35 @@
       Object.keys(alerts).forEach((k) =>
         (alName[k.split("|")[0]] && k !== "pf|calm") ||
         delete alerts[k]);
+      /* MA: the last closed 5m close crossing the green line (the
+         mean of the last 20 closes + half the day's vol), on the
+         last two closed bars */
+      function maEv() {
+        const now = Date.now(),
+          ev = [];
+        let n = k5.length;
+        while (n && k5[n - 1].t + 3e5 > now) n--;
+        if (n < 22) return null;
+        /* [over, the line] once bar e - 1 has closed */
+        const st = (e) => {
+          if (k5[e - 20].t !== k5[e - 1].t - 57e5) return null;
+          let sum = 0;
+          for (let j = e - 20; j < e; j++) sum += k5[j].c;
+          const v = sum / 20 +
+            0.5 * (volOfDay(dayOf(k5[e - 1].t + 3e5)) || volN);
+          return [k5[e - 1].c > v, v];
+        };
+        for (let e = n - 1; e <= n; e++) {
+          const a = st(e),
+            b = st(e - 1);
+          if (a && b && a[0] !== b[0])
+            ev.push({ id: "ma" + k5[e - 1].t, up: a[0],
+              txt: (a[0] ? "over " : "under ") + a[1].toFixed(0) });
+        }
+        return { ctx: "ma", ev };
+      }
       function alEvents(w) {
+        if (w === "ma") return maEv();
         /* PF: worked out while drawing too */
         if (w === "pf") {
           if (!charts[0]) return null;
@@ -6937,6 +6967,7 @@
               icon("main", x0 - 3, px0 - 2);
               alIcons("main", px0 - 2, 0, "HA");
               alIcons("zz", px0 - 2, 1, "ZZ");
+              if (showI) alIcons("ma", px0 - 2, 2, "MA");
             }
           } else alIcons("mini", px0 - 2);
           /* the waiting axis tags, ladder ones underneath */
