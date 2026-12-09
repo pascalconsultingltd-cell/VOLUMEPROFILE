@@ -6521,8 +6521,8 @@
            */
           geo.forEach((o) => {
             const f = bigs.get(o.c);
-            /* HA shows only the big candles: no dot on them */
-            if (!f || side || ha) return;
+            /* the main chart: no dot (the 15s window keeps them) */
+            if (!f || side || cfg.main) return;
             const c = o.c;
             if (c.c === c.o) return;
             const bull = c.c > c.o,
