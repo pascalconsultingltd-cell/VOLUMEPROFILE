@@ -606,7 +606,7 @@
                   </button>
                   <button
                     id="bsTog"
-                    class="a"
+                    class=""
                     title="Bell grid scores"
                   >
                     BS
@@ -2692,7 +2692,7 @@
       /* bell scores (BS button, worked out in the chart, was
          GRID-TRADING/bellscore.py): each P / D bell's N=6 grid score
          (sigma), a coloured dot next to it in VP */
-      let showScores = true,
+      let showScores = false,
         scores = [];
       function setShowScores(v) {
         showScores = !!v;
@@ -9255,7 +9255,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 60;
+      const DEFAULTS_VER = 61;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9345,7 +9345,8 @@
         if (cur6 && typeof st.showLines === "boolean")
           setShowLines(st.showLines);
         /* BS: new in version 39, on by default */
-        if (st.dv >= 39 && typeof st.showScores === "boolean")
+        /* BS: off by default since version 61 */
+        if (st.dv >= 61 && typeof st.showScores === "boolean")
           setShowScores(st.showScores);
         /* Inv: off by default since version 42 */
         if (st.dv >= 42 && typeof st.vpInv === "boolean")
