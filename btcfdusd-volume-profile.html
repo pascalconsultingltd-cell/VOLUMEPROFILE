@@ -9416,8 +9416,12 @@
         const w = st.win;
         if (w && w.w > 0) setMiniBox(w);
         if (w && w.hidden) mini.style.display = "none";
-        /* the toggles: shown by default since version 53 */
-        if (st.dv >= 53 && st.ctl === false) $("ctlTog").click();
+        /* the toggles: shown by default since version 53; a phone
+           always opens with them shown */
+        if (st.dv >= 53 && st.ctl === false &&
+          !(matchMedia("(pointer: coarse)").matches &&
+            Math.min(screen.width, screen.height) < 600))
+          $("ctlTog").click();
         schedule();
       }
       addEventListener("keydown", (e) => {
