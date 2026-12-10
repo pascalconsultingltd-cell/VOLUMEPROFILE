@@ -357,6 +357,11 @@
       body.phone #rpTog {
         display: none !important;
       }
+      /* phone: no TO and I panes under the chart (I's line stays) */
+      body.phone #toPane,
+      body.phone #iPane {
+        display: none !important;
+      }
       body.phone #tabs {
         display: inline-flex !important;
         gap: 4px;
