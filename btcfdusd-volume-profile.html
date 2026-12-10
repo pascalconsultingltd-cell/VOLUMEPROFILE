@@ -7602,6 +7602,53 @@
                   Math.max(1, Math.round(Y(r * P.step)) - yT));
               });
             });
+            /* the hovered leg's own vipocs: the days' shrinking brick
+               on the volume of its 5m periods (drawn days), its vol a
+               quarter of the leg's range; gold lines over the leg */
+            if (leg && cfg.main && !side) {
+              const end = Math.min(leg[1], NOW()), m = new Map();
+              let lo = Infinity, hi = -Infinity, st = Infinity;
+              profs.forEach((P) => {
+                if (!P.show || P.poc == null || P.dS + 864e5 <= leg[0] ||
+                  P.dS > end) return;
+                const pv = perVol(P.dS, P.step);
+                if (!pv) return;
+                st = Math.min(st, P.step);
+                for (let i = Math.max(0, Math.floor((leg[0] - P.dS) / PV_MS));
+                  i <= Math.floor((end - P.dS) / PV_MS) && i < 288; i++)
+                  (pv.p[i] || []).forEach((x, r) => {
+                    const k = P.step + "|" + r, e = m.get(k);
+                    if (e) e[2] += x;
+                    else m.set(k, [r * P.step, (r + 1) * P.step, x]);
+                    lo = Math.min(lo, r * P.step);
+                    hi = Math.max(hi, (r + 1) * P.step);
+                  });
+              });
+              if (m.size && hi - lo > st) {
+                const a = geoAt(leg[0]), b = geoAt(end),
+                  xa = a ? a.x + a.w / 2 : x0,
+                  xb = b && leg[1] <= end ? b.x + b.w / 2 : px0;
+                g.save();
+                g.beginPath();
+                g.rect(x0, top, px0 - x0, bot - top);
+                g.clip();
+                g.strokeStyle = "rgba(255,190,0,.95)";
+                g.lineWidth = 2;
+                g.beginPath();
+                pocsBy(lo, hi, (hi - lo) / 4, st, (z) => {
+                  const c = [];
+                  m.forEach(([u, v, x]) => spread(u - lo, v - lo, z,
+                    (j, k) => (c[Math.max(0, j)] =
+                      (c[Math.max(0, j)] || 0) + x * k)));
+                  return c;
+                }).forEach((Q) => {
+                  g.moveTo(xa, Math.round(Y(Q.px)) + 0.5);
+                  g.lineTo(xb, Math.round(Y(Q.px)) + 0.5);
+                });
+                g.stroke();
+                g.restore();
+              }
+            }
             g.lineWidth = 1;
             const cm = TF === "5m" ? 300000 : 15000,
               v = ts == null || !geo ? [] : geo.filter((q) =>
