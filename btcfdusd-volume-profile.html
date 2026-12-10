@@ -7604,7 +7604,8 @@
             });
             /* the hovered leg's own vipocs: the days' shrinking brick
                on the volume of its 5m periods (drawn days), its vol a
-               quarter of the leg's range; gold lines over the leg */
+               sixth of the leg's range (a quarter merged clear humps,
+               a tenth split one); gold lines over the leg */
             if (leg && cfg.main && !side) {
               const end = Math.min(leg[1], NOW()), m = new Map();
               let lo = Infinity, hi = -Infinity, st = Infinity;
@@ -7635,7 +7636,7 @@
                 g.strokeStyle = "rgba(255,190,0,.95)";
                 g.lineWidth = 2;
                 g.beginPath();
-                pocsBy(lo, hi, (hi - lo) / 4, st, (z) => {
+                pocsBy(lo, hi, (hi - lo) / 6, st, (z) => {
                   const c = [];
                   m.forEach(([u, v, x]) => spread(u - lo, v - lo, z,
                     (j, k) => (c[Math.max(0, j)] =
