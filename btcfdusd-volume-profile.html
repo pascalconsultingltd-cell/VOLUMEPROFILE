@@ -678,6 +678,13 @@
                     title="PK: I's peaks of each day, a triangle over their candle. Green: the 2 highest of the value; red: the 2 lowest of its low line; blue: the 2 best high line / low line"
                   >
                     PK
+                  </button>
+                  <button
+                    id="tTog"
+                    class="a"
+                    title="T: marks from t.js. A full triangle at each entry (green up: buy, black down: sell), an empty one at its exit, a green box from the entry to its target and a red one to its stop"
+                  >
+                    T
                   </button></span
                 ></span
               ></span
@@ -2977,7 +2984,10 @@
       /* PK: the days' peaks over their candle (off by default) */
       let showI = true,
         showIO = true,
-        showIP = false;
+        showIP = false,
+        /* T: marks from t.js: window.T = [[in ms, side, entry, stop,
+           target, out ms, exit, label], ...]; absent = none */
+        showT = true;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
            (green), 2 lowest of its low line (red), 2 highest of
@@ -2993,6 +3003,11 @@
       function setShowIP(v) {
         showIP = !!v;
         $("ipTog").className = showIP ? "a" : "";
+        schedule();
+      }
+      function setShowT(v) {
+        showT = !!v;
+        $("tTog").className = showT ? "a" : "";
         schedule();
       }
       function setShowIO(v) {
@@ -6879,6 +6894,33 @@
                 });
               }
             });
+            if (showT) (window.T || []).forEach(([t0, sd, en, st, tg, t1, ex, lb]) => {
+              const end = geo[geo.length - 1], xr = end.x + end.w;
+              if (t1 < geo[0].c.t || t0 >= end.c.t + 3e5) return;
+              const at = (t) => geo.findLast((o) => o.c.t <= t),
+                a = at(t0), b = at(t1), xa = a ? a.x + a.w / 2 : geo[0].x,
+                xb = Math.min(xr, b.x + b.w / 2), ye = Y(en),
+                tri = (x, y, d, full) => {
+                  g.beginPath();
+                  g.moveTo(x, y);
+                  g.lineTo(x - 10, y + 18 * d);
+                  g.lineTo(x + 10, y + 18 * d);
+                  g.closePath();
+                  g.fillStyle = g.strokeStyle = d > 0 ? "#089981" : "#000";
+                  g.lineWidth = 2;
+                  full ? g.fill() : g.stroke();
+                };
+              g.fillStyle = "rgba(8,153,129,.15)";
+              g.fillRect(xa, Math.min(ye, Y(tg)), xb - xa, Math.abs(Y(tg) - ye));
+              g.fillStyle = "rgba(242,54,69,.15)";
+              g.fillRect(xa, Math.min(ye, Y(st)), xb - xa, Math.abs(Y(st) - ye));
+              if (a) {
+                tri(xa, ye, sd, true);
+                g.font = "bold 12px ui-monospace,Menlo,monospace";
+                g.fillText(lb, xa + 13, ye + 14 * sd + 4);
+              }
+              if (t1 < end.c.t + 3e5) tri(xb, Y(ex), -sd, false);
+            });
             g.restore();
           }
           /* user lines (Alt+H / Alt+V) */
@@ -9304,7 +9346,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 62;
+      const DEFAULTS_VER = 63;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9343,6 +9385,7 @@
           showI,
           showIO,
           showIP,
+          showT,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -9435,6 +9478,8 @@
           setShowIO(st.showIO);
         if (st.dv >= 62 && typeof st.showIP === "boolean")
           setShowIP(st.showIP);
+        if (st.dv >= 63 && typeof st.showT === "boolean")
+          setShowT(st.showT);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -9729,6 +9774,7 @@
       $("iTog").onclick = () => setShowI(!showI);
       $("ioTog").onclick = () => setShowIO(!showIO);
       $("ipTog").onclick = () => setShowIP(!showIP);
+      $("tTog").onclick = () => setShowT(!showT);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
@@ -9935,6 +9981,12 @@
       loadOrders();
       loadVol();
       loadI();
+      {
+        const s = document.createElement("script");
+        s.onload = () => schedule();
+        s.src = "t.js?t=" + Date.now();
+        document.head.appendChild(s);
+      }
       connect();
       futTick();
       setInterval(futTick, 5000);
