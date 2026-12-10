@@ -6813,7 +6813,7 @@
            * resizes it, so the leg goes on; one the other way, or a
            * close out of it on the far side, turns it. Each channel's
            * extreme is a pivot, where it was made; a leg takes its
-           * channel's colour: yellow down, blue up. Dashed = open.
+           * channel's colour: black down, green up. Dashed = open.
            */
           const zfb = (ha) => {
             const piv = zfbPiv(arr),
@@ -6876,7 +6876,7 @@
               if (!i || i - 1 === skip) return;
               const a = pts[i - 1], xa = xS(a.t), xb = xS(z.t);
               if (xb < x0 || xa > px0) return;
-              g.strokeStyle = z.low ? "rgb(230,159,0)" : "rgb(41,98,255)";
+              g.strokeStyle = z.low ? "#000" : "#089981";
               g.setLineDash(dash && i === pts.length - 1 ? [6, 4] : []);
               g.beginPath(); g.moveTo(xa, Y(a.p)); g.lineTo(xb, Y(z.p)); g.stroke();
             });
@@ -6915,9 +6915,7 @@
               /* SZ draws these: the finished leg if it has a level,
                  the open one if a level has formed in it */
               if (sz && ((i === nP - 2 && sz[0].out.length) || (i === nP - 1 && sz[1].out.length))) return;
-              g.strokeStyle = z.low
-                ? "rgb(230,159,0)"
-                : "rgb(41,98,255)";
+              g.strokeStyle = z.low ? "#000" : "#089981";
               const open = i === nP - 1;
               g.lineWidth = open && ha ? 1 : 2;
               g.setLineDash(open && !ha ? [6, 4] : []);
