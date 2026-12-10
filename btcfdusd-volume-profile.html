@@ -7586,8 +7586,8 @@
               arr.forEach((q) => okC(q) && q.t >= leg[0] &&
                 q.t <= leg[1] && add(pOf(q.t), q.t));
             else if (tc != null) add(pOf(tc), tc);
-            /* the crosshair's gold */
-            g.fillStyle = "rgba(184,134,11,.6)";
+            /* gold, each row filled whole (no gap between rows) */
+            g.fillStyle = "rgba(255,190,0,.9)";
             vb.forEach((is, P) => {
               const rw = new Map();
               P.vw.forEach((q, k) => {
@@ -7595,10 +7595,12 @@
                 if (is.has(i)) rw.set(r, (rw.get(r) || 0) + q);
               });
               /* TL: inside the day's pale blue volume */
-              rw.forEach((q, r) => g.fillRect(
-                P.tlF ? P.tlM - P.tlF(q) : P.cx0,
-                Y((r + 1) * P.step) + 0.5, P.tlF ? P.tlF(q) : q * P.vs,
-                Math.max(1, P.rowH - 1)));
+              rw.forEach((q, r) => {
+                const yT = Math.round(Y((r + 1) * P.step));
+                g.fillRect(P.tlF ? P.tlM - P.tlF(q) : P.cx0, yT,
+                  P.tlF ? P.tlF(q) : q * P.vs,
+                  Math.max(1, Math.round(Y(r * P.step)) - yT));
+              });
             });
             g.lineWidth = 1;
             const cm = TF === "5m" ? 300000 : 15000,
