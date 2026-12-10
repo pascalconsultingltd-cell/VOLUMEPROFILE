@@ -6492,8 +6492,8 @@
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
-            g.lineWidth = 1;
-            g.font = "10px ui-monospace,Menlo,monospace";
+            g.lineWidth = 1.5;
+            g.font = "bold 11px ui-monospace,Menlo,monospace";
             g.textAlign = "left";
             g.textBaseline = "top";
             vpBx.forEach((bs, dS) => {
@@ -6507,7 +6507,7 @@
                 if (xb <= xa) return;
                 g.strokeStyle = g.fillStyle = mv > 0 ? "#089981"
                   : mv < 0 ? "#000" : "#8a94a3";
-                g.globalAlpha = 0.35;
+                g.globalAlpha = 0.65;
                 g.setLineDash(sd < 0 ? [5, 4] : []);
                 g.strokeRect(xa, yT, xb - xa, yB - yT);
                 g.fillText(i + 1, xa + 4, yT + 3);
