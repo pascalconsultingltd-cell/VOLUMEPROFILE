@@ -5518,7 +5518,7 @@
               if (o != null) g.fillRect(xl, yo, xr - xl, Math.max(1, yc - yo));
               g.globalAlpha = 1;
             }
-            /* the day's volume, every row: pale purple, leftward from the
+            /* the day's volume, every row: pale blue, leftward from the
                candle's left edge (the wicks' line), clear of the
                bells, at the bells' own scale: a row's bar = its
                fills in the bells, side by side (a P's and a D's
@@ -5533,7 +5533,7 @@
                   return Math.min(tlV,
                     x <= w ? x : w + lg * Math.log1p((x - w) / lg));
                 };
-              g.fillStyle = "rgba(170,0,255,.18)";
+              g.fillStyle = "rgba(41,121,255,.3)";
               if (tlPk > 0) {
                 Object.assign(P, { tlM, tlF: f });
                 vw.rw.forEach((v, r) => {
@@ -7594,7 +7594,7 @@
                 const [r, i] = k.split("|").map(Number);
                 if (is.has(i)) rw.set(r, (rw.get(r) || 0) + q);
               });
-              /* TL: inside the day's pale purple volume */
+              /* TL: inside the day's pale blue volume */
               rw.forEach((q, r) => g.fillRect(
                 P.tlF ? P.tlM - P.tlF(q) : P.cx0,
                 Y((r + 1) * P.step) + 0.5, P.tlF ? P.tlF(q) : q * P.vs,
