@@ -9416,12 +9416,8 @@
         const w = st.win;
         if (w && w.w > 0) setMiniBox(w);
         if (w && w.hidden) mini.style.display = "none";
-        /* the toggles: shown by default since version 53; a phone
-           always opens with them shown */
-        if (st.dv >= 53 && st.ctl === false &&
-          !(matchMedia("(pointer: coarse)").matches &&
-            Math.min(screen.width, screen.height) < 600))
-          $("ctlTog").click();
+        /* the toggles: shown by default since version 53 */
+        if (st.dv >= 53 && st.ctl === false) $("ctlTog").click();
         schedule();
       }
       addEventListener("keydown", (e) => {
@@ -9856,6 +9852,8 @@
             sz();
           };
         document.body.classList.add("phone");
+        /* the toggles folded at load: the chart gets the screen */
+        if (!document.body.classList.contains("noctl")) $("ctlTog").click();
         charts.push(makeChart($("cvp"), { main: true, vp: true,
           mode: "eq", N: 288, room: 0.2, tpo: true }));
         [["split", "Split"], ["main", "Main"], ["tpo", "VP"],
