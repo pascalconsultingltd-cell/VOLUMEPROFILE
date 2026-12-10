@@ -4490,13 +4490,17 @@
             ),
             cP = (1 + lmK) * colW + gap,
             x6 = 6 + lmK * colW,
-            cnt = cfg.tpo && tpoW > 0 ? nTpo : 0;
+            /* nTpo may hold a part of a day (wheel, pinch): the
+               newest day stays at the right, the oldest is cut at
+               the left edge by sh of a day */
+            cnt = cfg.tpo && tpoW > 0 ? Math.ceil(nTpo) : 0,
+            sh = cnt ? cnt - nTpo : 0;
           profs = [];
           /* tb whole days back, tf = the slide in between; one
              more day on the left while sliding */
           const tb = Math.floor(tpoBack),
             tf = tpoBack - tb,
-            ex = cnt && tf > 0 ? 1 : 0,
+            ex = cnt && tf > sh ? 1 : 0,
             tpoDays = [dayStart - tb * DAY];
           while (tpoDays.length < cnt + ex)
             tpoDays.unshift(prevDay(tpoDays[0]));
@@ -4549,7 +4553,7 @@
               zCache.set(key, zc);
             }
             const d = cnt + ex - 1 - Math.round((lastD - dS) / DAY),
-              cx0 = x6 + (d - ex + tf) * cP;
+              cx0 = x6 + (d - ex + tf - sh) * cP;
             zc.forEach((z) =>
               zp.push({
                 x: cx0 + (z.n - 0.5) * Math.min(11, (colW - 2) / z.m),
@@ -5077,7 +5081,7 @@
             rkMv = new Map();
           for (let d = 0; d < cnt + ex; d++) {
             const Q = dayProf(tpoDays[d]),
-              cx0 = x6 + (d - ex + tf) * cP,
+              cx0 = x6 + (d - ex + tf - sh) * cP,
               rowH = (ch * Q.step) / (hi - lo),
               lw = Math.min(11, (colW - 2) / Q.maxC),
               P = Object.assign(
@@ -7670,7 +7674,7 @@
                   pcBack + dx / view.pcSl,
                 );
               } else if (q.w === "tpo") {
-                nTpo = cl(1, 30, Math.round(q.n * f));
+                nTpo = cl(1, 30, q.n * f);
                 tpoBack = cl(1 - nTpo, 60, tpoBack + dx / view.tpoSl);
               } else {
                 const mx = cl(20, 3000, arrLen || src().length);
@@ -8609,9 +8613,9 @@
             const sg = Math.sign(wAcc),
               wx = e.clientX - cv.getBoundingClientRect().left;
             /* over the PF: its column count; over the profiles:
-               the number of days, one at a time, 1 to 30 (the
-               profiles keep their width, so the chart does not
-               shrink) */
+               the number of days, 10% a notch, 1 to 30, any part
+               of a day (the profiles keep their width, so the
+               chart does not shrink) */
             if (view && view.win(wx) === "pc") {
               if (Math.abs(wAcc) < 100) return;
               wAcc = 0;
@@ -8624,10 +8628,9 @@
               return;
             }
             if (view && view.win(wx) === "tpo") {
-              if (Math.abs(wAcc) < 100) return;
+              nTpo = Math.max(1, Math.min(30,
+                nTpo * Math.pow(1.1, wAcc / 100)));
               wAcc = 0;
-              const n1 = nTpo + (sg > 0 ? 1 : -1);
-              nTpo = Math.max(1, Math.min(30, n1));
               if (cfg.main) ui();
               draw();
               return;
@@ -9184,7 +9187,7 @@
                 TF = st.TF;
                 $("sym").textContent = SYM + " " + TF;
               }
-              if (st.nTpo >= 1 && st.nTpo <= 30) nTpo = st.nTpo | 0;
+              if (st.nTpo >= 1 && st.nTpo <= 30) nTpo = +st.nTpo;
               ui();
             }
             draw();
