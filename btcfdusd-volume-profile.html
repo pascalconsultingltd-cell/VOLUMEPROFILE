@@ -672,6 +672,12 @@
                     title="O: circles in place of the line, on the 5m close where a signal starts. Green: the close goes over the line; purple: the price over the bell before the latest by more than the day's vol (plain: the close over the line too)"
                   >
                     O
+                  </button>
+                  <button
+                    id="ipTog"
+                    title="PK: I's peaks of each day, a triangle over their candle. Green: the 2 highest of the value; red: the 2 lowest of its low line; blue: the 2 best high line / low line"
+                  >
+                    PK
                   </button></span
                 ></span
               ></span
@@ -2968,8 +2974,10 @@
          read again every 10 min; absent = no pane */
       /* O: a circle on the closes where the line's signals start, in
          place of the line */
+      /* PK: the days' peaks over their candle (off by default) */
       let showI = true,
-        showIO = true;
+        showIO = true,
+        showIP = false;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
            (green), 2 lowest of its low line (red), 2 highest of
@@ -2980,6 +2988,11 @@
         showI = !!v;
         $("iTog").className = showI ? "a" : "";
         $("iPane").classList.toggle("on", showI && indM.size > 0);
+        schedule();
+      }
+      function setShowIP(v) {
+        showIP = !!v;
+        $("ipTog").className = showIP ? "a" : "";
         schedule();
       }
       function setShowIO(v) {
@@ -6705,7 +6718,7 @@
                   g.stroke();
                 }));
             }
-            geo.forEach((o, i) => {
+            if (showIP) geo.forEach((o, i) => {
               const e = i + 1 < geo.length ? geo[i + 1].c.t
                 : o.c.t + 3e5;
               for (let t = Math.ceil(o.c.t / 3e5) * 3e5; t < e;
@@ -9280,7 +9293,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 61;
+      const DEFAULTS_VER = 62;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9318,6 +9331,7 @@
           showTZ,
           showI,
           showIO,
+          showIP,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -9408,6 +9422,8 @@
         /* O: on by default since version 59 */
         if (st.dv >= 59 && typeof st.showIO === "boolean")
           setShowIO(st.showIO);
+        if (st.dv >= 62 && typeof st.showIP === "boolean")
+          setShowIP(st.showIP);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -9701,6 +9717,7 @@
       });
       $("iTog").onclick = () => setShowI(!showI);
       $("ioTog").onclick = () => setShowIO(!showIO);
+      $("ipTog").onclick = () => setShowIP(!showIP);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
