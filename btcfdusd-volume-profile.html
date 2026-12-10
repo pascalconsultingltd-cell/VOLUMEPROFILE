@@ -682,7 +682,7 @@
                   <button
                     id="tTog"
                     class="a"
-                    title="T: marks from t.js. A full triangle at each entry (green up: buy, black down: sell), an empty one at its exit, a green box from the entry to its target and a red one to its stop"
+                    title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit"
                   >
                     T
                   </button></span
@@ -6894,32 +6894,36 @@
                 });
               }
             });
-            if (showT) (window.T || []).forEach(([t0, sd, en, st, tg, t1, ex, lb]) => {
-              const end = geo[geo.length - 1], xr = end.x + end.w;
-              if (t1 < geo[0].c.t || t0 >= end.c.t + 3e5) return;
-              const at = (t) => geo.findLast((o) => o.c.t <= t),
-                a = at(t0), b = at(t1), xa = a ? a.x + a.w / 2 : geo[0].x,
-                xb = Math.min(xr, b.x + b.w / 2), ye = Y(en),
-                tri = (x, y, d, full) => {
-                  g.beginPath();
-                  g.moveTo(x, y);
-                  g.lineTo(x - 10, y + 18 * d);
-                  g.lineTo(x + 10, y + 18 * d);
-                  g.closePath();
-                  g.fillStyle = g.strokeStyle = d > 0 ? "#089981" : "#000";
-                  g.lineWidth = 2;
-                  full ? g.fill() : g.stroke();
-                };
-              g.fillStyle = "rgba(8,153,129,.15)";
+            g.restore();
+          }
+          /* T: marks from t.js, a green box from each entry to its
+             target and a red one to its stop, its label at the entry */
+          if (cfg.main && !side && showT && geo.length && window.T) {
+            const end = geo[geo.length - 1], te = end.c.t + 3e5,
+              at = (t) => {
+                let o = null;
+                for (const q of geo) {
+                  if (q.c.t > t) break;
+                  o = q;
+                }
+                return o;
+              };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.font = "bold 11px ui-monospace,Menlo,monospace";
+            window.T.forEach(([t0, sd, en, st, tg, t1, , lb]) => {
+              const a = at(t0), b = at(t1);
+              if (!b || t0 >= te) return;
+              const xa = a ? a.x + a.w / 2 : geo[0].x,
+                xb = t1 < te ? b.x + b.w / 2 : end.x + end.w, ye = Y(en);
+              g.fillStyle = "rgba(8,153,129,.2)";
               g.fillRect(xa, Math.min(ye, Y(tg)), xb - xa, Math.abs(Y(tg) - ye));
-              g.fillStyle = "rgba(242,54,69,.15)";
+              g.fillStyle = "rgba(242,54,69,.2)";
               g.fillRect(xa, Math.min(ye, Y(st)), xb - xa, Math.abs(Y(st) - ye));
-              if (a) {
-                tri(xa, ye, sd, true);
-                g.font = "bold 12px ui-monospace,Menlo,monospace";
-                g.fillText(lb, xa + 13, ye + 14 * sd + 4);
-              }
-              if (t1 < end.c.t + 3e5) tri(xb, Y(ex), -sd, false);
+              g.fillStyle = "#000";
+              if (a) g.fillText(lb, xa + 2, ye + (sd > 0 ? -4 : 12));
             });
             g.restore();
           }
