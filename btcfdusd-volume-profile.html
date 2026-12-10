@@ -357,11 +357,6 @@
       body.phone #rpTog {
         display: none !important;
       }
-      /* phone: no TO and I panes under the chart (I's line stays) */
-      body.phone #toPane,
-      body.phone #iPane {
-        display: none !important;
-      }
       body.phone #tabs {
         display: inline-flex !important;
         gap: 4px;
@@ -9904,6 +9899,13 @@
         document.body.classList.add("phone");
         /* the toggles folded at load: the chart gets the screen */
         if (!document.body.classList.contains("noctl")) $("ctlTog").click();
+        /* the phone's own defaults: TO, TZ, A, I and O off (so no
+           pane under the chart); the rest as everywhere */
+        setShowTO(false);
+        setShowTZ(false);
+        setSscDepth(0);
+        setShowI(false);
+        setShowIO(false);
         charts.push(makeChart($("cvp"), { main: true, vp: true,
           mode: "eq", N: 288, room: 0.2, tpo: true }));
         [["split", "Split"], ["main", "Main"], ["tpo", "VP"],
