@@ -7700,20 +7700,24 @@
               });
             });
             /* the hovered leg's own vipocs: the days' shrinking brick
-               on the volume of its 5m periods (drawn days), its vol a
-               sixth of the leg's range (a quarter merged clear humps,
-               a tenth split one); gold lines over the leg */
+               on the volume of its 5m periods (its own days, drawn as
+               profiles or not: the last 3 load, an older one counts
+               once in), its vol a sixth of the leg's range (a quarter
+               merged clear humps, a tenth split one); gold lines over
+               the leg */
             if (leg && cfg.main && !side) {
               const end = Math.min(leg[1], NOW()), m = new Map();
               let lo = Infinity, hi = -Infinity, st = Infinity;
-              profs.forEach((P) => {
-                if (!P.show || P.poc == null || P.dS + 864e5 <= leg[0] ||
-                  P.dS > end) return;
-                const pv = perVol(P.dS, P.step);
-                if (!pv) return;
+              for (let dS = dayOf(leg[0]); dS <= end; dS = nextDay(dS)) {
+                const P = dayProf(dS);
+                if (P.poc == null) continue;
+                if (dS >= dayOf(NOW()) - 2 * DAY)
+                  loadAggr(dS), loadUsdt(dS);
+                const pv = perVol(dS, P.step);
+                if (!pv) continue;
                 st = Math.min(st, P.step);
-                for (let i = Math.max(0, Math.floor((leg[0] - P.dS) / PV_MS));
-                  i <= Math.floor((end - P.dS) / PV_MS) && i < 288; i++)
+                for (let i = Math.max(0, Math.floor((leg[0] - dS) / PV_MS));
+                  i <= Math.floor((end - dS) / PV_MS) && i < 288; i++)
                   (pv.p[i] || []).forEach((x, r) => {
                     const k = P.step + "|" + r, e = m.get(k);
                     if (e) e[2] += x;
@@ -7721,7 +7725,7 @@
                     lo = Math.min(lo, r * P.step);
                     hi = Math.max(hi, (r + 1) * P.step);
                   });
-              });
+              }
               if (m.size && hi - lo > st) {
                 const a = geoAt(leg[0]), b = geoAt(end),
                   xa = a ? a.x + a.w / 2 : x0,
