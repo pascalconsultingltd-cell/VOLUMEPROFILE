@@ -682,7 +682,7 @@
                   <button
                     id="tTog"
                     class="a"
-                    title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit. Strip along the bottom: green up, black down"
+                    title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit. Strip along the bottom: the bells' trend, live (the majority of the last 40 bells born: green up, black down)"
                   >
                     T
                   </button></span
@@ -2790,6 +2790,80 @@
         }
         return blHist.get(dS);
       }
+      /* TS: the bells' trend, live (no repaint): a bell is born at
+         the 30m close where blDay first shows it (none of its day
+         within half a vol), green over the bell before it by age (a
+         day's first: the day before's last), black under; the state
+         = the majority of the last 40 born. window.TB = the births
+         before TBE, [[close ms, 1 / -1], ...] (t.js), then this
+         device's days, a finished one kept in localStorage; a day
+         never worked out: counted afresh after it (g0); to = the
+         last close worked out */
+      const ts = { d: 0, i: 1, reg: [], day: [], B: [], S: [0], g0: 0,
+        to: 0 };
+      function trendOf() {
+        const d1 = dayOf(Date.now()),
+          add = ([t, m]) => (ts.B.push(t),
+            ts.S.push(ts.S[ts.B.length - 1] + m));
+        if (!ts.d) {
+          (window.TB || []).forEach(add);
+          ts.to = ts.d = window.TBE || d1 - 2 * 864e5;
+        }
+        for (; ts.d <= d1; ts.d += 864e5, ts.i = 1, ts.reg = [],
+          ts.day = []) {
+          if (ts.i === 1) {
+            let h = null;
+            try { h = JSON.parse(localStorage.getItem("tb1|" + ts.d)); } catch (e) {}
+            if (Array.isArray(h)) {
+              h.forEach(add);
+              ts.to = ts.d + 864e5;
+              continue;
+            }
+          }
+          const bl = blDay(ts.d), vf = volOfDay(ts.d),
+            q0 = (blDay(ts.d - 864e5)[48] || []).slice(-1)[0];
+          for (; ts.i <= 48; ts.i++) {
+            const s = bl[ts.i];
+            if (s === undefined) {
+              /* the last 3 days: still to come */
+              if (ts.d >= d1 - 2 * 864e5) return;
+              ts.g0 = ts.d + 864e5;
+              break;
+            }
+            if (!(vf > 0)) return;
+            /* newest first */
+            for (let j = s.length - 1; j >= 0; j--) {
+              const m = ts.reg.find((x) =>
+                  Math.abs(x.px - s[j]) < 0.5 * vf),
+                p = j ? s[j - 1] : q0,
+                e = [ts.d + ts.i * TPO_MS, s[j] >= p ? 1 : -1];
+              if (m) m.px = s[j];
+              else {
+                ts.reg.push({ px: s[j] });
+                if (p != null) add(e), ts.day.push(e);
+              }
+            }
+            ts.to = ts.d + ts.i * TPO_MS;
+          }
+          if (ts.i > 48 && !bl.bad)
+            try {
+              localStorage.setItem("tb1|" + ts.d, JSON.stringify(ts.day));
+            } catch (e) {}
+        }
+      }
+      /* its state for a candle opening at t: 1 up, -1 down, 0 none
+         (or the bells of its 30m close not worked out yet) */
+      function trendAt(t) {
+        if (Math.floor(t / TPO_MS) * TPO_MS > ts.to) return 0;
+        let a = 0, b = ts.B.length;
+        while (a < b) {
+          const m = (a + b) >> 1;
+          if (ts.B[m] <= t) a = m + 1;
+          else b = m;
+        }
+        return a < 40 || (t >= ts.g0 && ts.B[a - 40] < ts.g0) ? 0
+          : Math.sign(ts.S[a] - ts.S[a - 40]);
+      }
       /* SZ: sub-zigzag levels drawn, 0 = off (see szTree) */
       let szDepth = 0;
       function setSzDepth(v) {
@@ -2987,7 +3061,7 @@
         showIP = false,
         /* T: marks from t.js: window.T = [[in ms, side, entry, stop,
            target, out ms, exit, label], ...]; absent = none;
-           window.TS = [[from ms, state 1 / -1 / 0], ...], a strip */
+           with them the bells' trend as a strip (see trendOf) */
         showT = true;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
@@ -6908,7 +6982,9 @@
           }
           /* T: marks from t.js, a green box from each entry to its
              target and a red one to its stop, its label at the entry */
-          if (cfg.main && !side && showT && geo.length && window.T) {
+          /* the trend's births: kept up whether shown or not */
+          if (cfg.main && !side && geo.length) trendOf();
+          if (cfg.main && !side && showT && geo.length) {
             const end = geo[geo.length - 1], te = end.c.t + 3e5,
               at = (t) => {
                 let o = null;
@@ -6923,7 +6999,7 @@
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
             g.font = "bold 11px ui-monospace,Menlo,monospace";
-            window.T.forEach(([t0, sd, en, st, tg, t1, , lb]) => {
+            (window.T || []).forEach(([t0, sd, en, st, tg, t1, , lb]) => {
               const a = at(t0), b = at(t1);
               if (!b || t0 >= te) return;
               const xa = a ? a.x + a.w / 2 : geo[0].x,
@@ -6935,14 +7011,12 @@
               g.fillStyle = "#000";
               if (a) g.fillText(lb, xa + 2, ye + (sd > 0 ? -4 : 12));
             });
-            /* TS: its state as a strip along the bottom, from the
-               candle that opens at each change: green up, black down */
-            let k = 0;
-            const ts = window.TS;
-            if (ts) geo.forEach((q) => {
-              while (k + 1 < ts.length && ts[k + 1][0] <= q.c.t) k++;
-              if (ts[k][0] > q.c.t || !ts[k][1]) return;
-              g.fillStyle = ts[k][1] > 0 ? "#089981" : "#000";
+            /* TS: the bells' trend (trendAt) as a strip along the
+               bottom, candle by candle: green up, black down */
+            geo.forEach((q) => {
+              const s = trendAt(q.c.t);
+              if (!s) return;
+              g.fillStyle = s > 0 ? "#089981" : "#000";
               g.fillRect(q.x, bot - 5, q.w + 1, 5);
             });
             g.restore();
