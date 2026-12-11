@@ -682,7 +682,7 @@
                   <button
                     id="tTog"
                     class="a"
-                    title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit"
+                    title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit. Strip along the bottom: green up, black down"
                   >
                     T
                   </button></span
@@ -2986,7 +2986,8 @@
         showIO = true,
         showIP = false,
         /* T: marks from t.js: window.T = [[in ms, side, entry, stop,
-           target, out ms, exit, label], ...]; absent = none */
+           target, out ms, exit, label], ...]; absent = none;
+           window.TS = [[from ms, state 1 / -1 / 0], ...], a strip */
         showT = true;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
@@ -6933,6 +6934,16 @@
               g.fillRect(xa, Math.min(ye, Y(st)), xb - xa, Math.abs(Y(st) - ye));
               g.fillStyle = "#000";
               if (a) g.fillText(lb, xa + 2, ye + (sd > 0 ? -4 : 12));
+            });
+            /* TS: its state as a strip along the bottom, from the
+               candle that opens at each change: green up, black down */
+            let k = 0;
+            const ts = window.TS;
+            if (ts) geo.forEach((q) => {
+              while (k + 1 < ts.length && ts[k + 1][0] <= q.c.t) k++;
+              if (ts[k][0] > q.c.t || !ts[k][1]) return;
+              g.fillStyle = ts[k][1] > 0 ? "#089981" : "#000";
+              g.fillRect(q.x, bot - 5, q.w + 1, 5);
             });
             g.restore();
           }
