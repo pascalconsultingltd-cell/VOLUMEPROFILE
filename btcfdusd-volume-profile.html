@@ -2805,7 +2805,10 @@
         const d1 = dayOf(Date.now()),
           add = ([t, m]) => (ts.B.push(t),
             ts.S.push(ts.S[ts.B.length - 1] + m));
-        if (!ts.d) {
+        /* t.js in after a first pass: from the start again, with it */
+        if (!ts.d || (window.TB && !ts.sd)) {
+          Object.assign(ts, { i: 1, reg: [], day: [], B: [], S: [0],
+            g0: 0, sd: !!window.TB });
           (window.TB || []).forEach(add);
           ts.to = ts.d = window.TBE || d1 - 2 * 864e5;
         }
@@ -7017,7 +7020,7 @@
               const s = trendAt(q.c.t);
               if (!s) return;
               g.fillStyle = s > 0 ? "#089981" : "#000";
-              g.fillRect(q.x, bot - 5, q.w + 1, 5);
+              g.fillRect(q.x, bot - 9, q.w + 1, 9);
             });
             g.restore();
           }
