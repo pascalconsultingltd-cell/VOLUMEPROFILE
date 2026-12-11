@@ -5518,7 +5518,9 @@
               if (o != null) g.fillRect(xl, yo, xr - xl, Math.max(1, yc - yo));
               g.globalAlpha = 1;
             }
-            /* the day's volume, every row: pale blue, leftward from the
+            /* the day's volume, every row: its bell's colour (the P's,
+               else the D's: green, black, grey as on the right; pale
+               blue out of every bell), leftward from the
                candle's left edge (the wicks' line), clear of the
                bells, at the bells' own scale: a row's bar = its
                fills in the bells, side by side (a P's and a D's
@@ -5532,12 +5534,19 @@
                   const x = (v / tlPk) * tlW;
                   return Math.min(tlV,
                     x <= w ? x : w + lg * Math.log1p((x - w) / lg));
-                };
-              g.fillStyle = "rgba(41,121,255,.42)";
+                },
+                s3 = (3 * vf) / 1.2816,
+                own = (c, sd) => rk.reduce((a, e) => e[5] !== sd ||
+                  Math.abs(c - e[2]) > s3 || (a &&
+                  Math.abs(c - a[2]) <= Math.abs(c - e[2])) ? a : e, null);
               if (tlPk > 0) {
                 Object.assign(P, { tlM, tlF: f });
                 vw.rw.forEach((v, r) => {
-                  const yT = Y((r + 1) * P.step);
+                  const yT = Y((r + 1) * P.step), c = (r + 0.5) * P.step,
+                    e = own(c, 1) || own(c, -1);
+                  g.fillStyle = !e ? "rgba(41,121,255,.42)" : !e[3]
+                    ? "rgba(138,148,163,.5)" : e[3] > 0
+                    ? "rgba(8,153,129,.5)" : "rgba(0,0,0,.5)";
                   g.fillRect(tlM - f(v), yT, f(v), Y(r * P.step) - yT);
                 });
               }
@@ -7594,7 +7603,7 @@
                 const [r, i] = k.split("|").map(Number);
                 if (is.has(i)) rw.set(r, (rw.get(r) || 0) + q);
               });
-              /* TL: inside the day's pale blue volume */
+              /* TL: inside the day's volume */
               rw.forEach((q, r) => {
                 const yT = Math.round(Y((r + 1) * P.step));
                 g.fillRect(P.tlF ? P.tlM - P.tlF(q) : P.cx0, yT,
