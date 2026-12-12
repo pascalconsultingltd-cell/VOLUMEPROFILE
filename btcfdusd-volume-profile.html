@@ -6374,10 +6374,16 @@
                its start to its end over the columns, red down, green
                up; the brick that set the size: a thick border */
             const rk = showRK && pfX.length ? pfRenko(pds, items, bd) : [];
-            let ri = 0;
+            /* the column trading at t (a move's box starts before
+               the bricks drawn before it) */
             const rx = (t) => {
-              while (ri + 1 < pfX.length && pfX[ri + 1][0] <= t) ri++;
-              return t < pfX[0][0] ? pa - sl : pfX[ri][1];
+              let a = 0, b = pfX.length;
+              while (a < b) {
+                const m = (a + b) >> 1;
+                if (pfX[m][0] <= t) a = m + 1;
+                else b = m;
+              }
+              return a ? pfX[a - 1][1] : pa - sl;
             };
             rk.forEach(([t0, t1, o, c, ev]) => {
               if (t1 < pfX[0][0]) return;
