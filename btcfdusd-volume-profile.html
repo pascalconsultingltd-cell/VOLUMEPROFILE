@@ -568,7 +568,7 @@
               ><button
                 id="rkTog"
                 class="a"
-                title="RK: renko on the PF's trades. The first exit of each blue channel, once the price inside it has touched its vipoc, sets the brick size: half the move from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move marked by a tick at its extreme and one on the edge at the exit, and a brick joins the last one to that edge; then a brick each further size, 2 sizes to turn, a box from its start to its end. An exit before the touch, or a channel the price is never in, changes nothing. The size in force under the PF"
+                title="RK: renko on the PF's trades: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from its start to its end. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), marked by two ticks; half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. Under the PF: the size in force and the next one"
               >
                 RK
               </button></span></span
@@ -2000,20 +2000,22 @@
         return cols;
       }
       /*
-       * RK: renko on the PF's trades, the brick size set by each
-       * channel's first exit once the price inside it has touched
-       * its vipoc (bd: per column [upper, lower, new, vipoc], as
-       * at its start: no repaint; a new channel = a new zone, its
-       * later exits do not count; an exit before the touch, or a
-       * channel the price is never in, sets nothing: the size in
-       * force goes on). An exit under it: the move from the
-       * highest price inside it to the lower edge (ev: that move,
-       * 2 bricks), the size = half of it; over it: from the
-       * lowest to the upper edge; a brick of its own size joins
-       * the last brick to that edge. Then a brick each further
-       * size, 2 sizes to turn; a PF box at least.
-       * [[start, end, open, close, ev], ...] and .S, the size in
-       * force; kept until a trade.
+       * RK: renko on the PF's trades, classic: a brick each time
+       * the price goes one size past the last brick's close, a
+       * turn brick (from the last brick's open) when it comes
+       * back one size past that open. The size comes from the
+       * channel (bd: per column [upper, lower, new, vipoc], as at
+       * its start: no repaint): a channel's first exit, once the
+       * price inside it has touched its vipoc, measures a move
+       * (ev), from the highest price inside it to the lower edge
+       * broken, or from the lowest to the upper edge; half of it
+       * (a PF box at least) is the next size, taken at the next
+       * turn only: bricks going the same way keep their size. A
+       * new channel = a new zone; its later exits, an exit before
+       * the touch, a channel the price is never in: nothing.
+       * The first move starts the renko on its edge.
+       * [[start, end, open, close, ev], ...], .S the size in
+       * force, .N the next one (0: none); kept until a trade.
        */
       let rkC = null,
         showRK = true;
@@ -2031,7 +2033,7 @@
         /* got: the price has been in the channel; ins: it is now;
            tch: it has touched the vipoc; gone: the size is set */
         let k = -1, got = false, ins = false, tch = false, gone = false,
-          mx = 0, mn = 0, tx = 0, tn = 0, S = 0, L = null;
+          mx = 0, mn = 0, tx = 0, tn = 0, S = 0, N = 0, L = null;
         days: for (const dS of days) {
           const d = aggrT.get(dS);
           if (!d) continue;
@@ -2053,27 +2055,25 @@
               gone = true;
               const dn = p < b[1], e = dn ? b[1] : b[0],
                 M = Math.max(cols[k].st, dn ? mx - e : e - mn);
-              S = Math.max(cols[k].st, M / 2);
+              N = Math.max(cols[k].st, M / 2);
               out.push([dn ? tx : tn, tt, dn ? e + M : e - M, e, 1]);
-              /* the edge beyond the last brick: a brick joins them
-                 (no gap in the renko); else the next ones go on from
-                 the last brick, at the new size. The first move: as
-                 if a brick of the new size ended on the edge */
-              if (!L) L = [tt, tt, dn ? e + S : e - S, e, 0];
-              else if (dn ? e < L[3] : e > L[3])
-                out.push((L = [L[1], tt, L[3], e, 0]));
+              /* the first move: as if a brick ended on the edge */
+              if (!L) (S = N), (N = 0), (L = [tt, tt, dn ? e + S : e - S, e, 0]);
             }
             while (L) {
-              const [, , o, c] = L, dn = c < o;
+              const [, , o, c] = L, dn = c < o, R = N || S;
               if (dn ? p <= c - S : p >= c + S)
                 out.push((L = [L[1], tt, c, dn ? c - S : c + S, 0]));
-              else if (dn ? p >= o + S : p <= o - S)
+              else if (dn ? p >= o + R : p <= o - R) {
+                S = R;
+                N = 0;
                 out.push((L = [L[1], tt, o, dn ? o + S : o - S, 0]));
-              else break;
+              } else break;
             }
           }
         }
         out.S = S;
+        out.N = N;
         rkC = { bd, n, out };
         return out;
       }
@@ -6431,7 +6431,8 @@
             /* box per day, oldest first; RK: the brick in force */
             g.fillText(
               "PF, box " + bx +
-                (rk.S ? ", brick " + rk.S.toFixed(0) : ""),
+                (rk.S ? ", brick " + rk.S.toFixed(0) +
+                  (rk.N ? " (" + rk.N.toFixed(0) + " at the turn)" : "") : ""),
               pm,
               bot + 10,
             );
