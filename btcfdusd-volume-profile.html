@@ -685,6 +685,13 @@
                     title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit. Strip along the bottom: the bells' trend, live (the majority of the last 40 bells born: green up, black down)"
                   >
                     T
+                  </button>
+                  <button
+                    id="lvTog"
+                    class="a"
+                    title="LV: each zigzag leg's own vipocs, gold lines over the leg (off: the hovered leg's only)"
+                  >
+                    LV
                   </button></span
                 ></span
               ></span
@@ -813,6 +820,8 @@
         return out;
       }
       const subCache = new Map(),
+        /* a zigzag leg's vipocs by its start time (see LV) */
+        lvCache = new Map(),
         /* zigzag points per day (see the profiles) */
         zCache = new Map(),
         /* IC channels of closed periods, frozen (see icFor) */
@@ -3065,7 +3074,9 @@
         /* T: marks from t.js: window.T = [[in ms, side, entry, stop,
            target, out ms, exit, label], ...]; absent = none;
            with them the bells' trend as a strip (see trendOf) */
-        showT = true;
+        showT = true,
+        /* LV: every leg's vipocs drawn, not the hovered leg's only */
+        showLV = true;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
            (green), 2 lowest of its low line (red), 2 highest of
@@ -3086,6 +3097,11 @@
       function setShowT(v) {
         showT = !!v;
         $("tTog").className = showT ? "a" : "";
+        schedule();
+      }
+      function setShowLV(v) {
+        showLV = !!v;
+        $("lvTog").className = showLV ? "a" : "";
         schedule();
       }
       function setShowIO(v) {
@@ -7699,15 +7715,20 @@
                   Math.max(1, Math.round(Y(r * P.step)) - yT));
               });
             });
-            /* the hovered leg's own vipocs: the days' shrinking brick
-               on the volume of its 5m periods (its own days, drawn as
+            /* a leg's own vipocs: the days' shrinking brick on the
+               volume of its 5m periods (its own days, drawn as
                profiles or not: the last 3 load, an older one counts
                once in), its vol a sixth of the leg's range (a quarter
                merged clear humps, a tenth split one); gold lines over
-               the leg */
-            if (leg && cfg.main && !side) {
+               the leg. LV: every leg in view; off: the hovered one.
+               Kept per leg while its volume is the same */
+            const lvS = [];
+            (!cfg.main || side || !geo || !geo.length ? []
+              : showLV ? zLegs.filter(([a, b]) => b >= geo[0].c.t &&
+                a <= geo[geo.length - 1].c.t)
+              : leg ? [leg] : []).forEach((leg) => {
               const end = Math.min(leg[1], NOW()), m = new Map();
-              let lo = Infinity, hi = -Infinity, st = Infinity;
+              let lo = Infinity, hi = -Infinity, st = Infinity, tot = 0;
               for (let dS = dayOf(leg[0]); dS <= end; dS = nextDay(dS)) {
                 const P = dayProf(dS);
                 if (P.poc == null) continue;
@@ -7722,34 +7743,44 @@
                     const k = P.step + "|" + r, e = m.get(k);
                     if (e) e[2] += x;
                     else m.set(k, [r * P.step, (r + 1) * P.step, x]);
+                    tot += x;
                     lo = Math.min(lo, r * P.step);
                     hi = Math.max(hi, (r + 1) * P.step);
                   });
               }
-              if (m.size && hi - lo > st) {
-                const a = geoAt(leg[0]), b = geoAt(end),
-                  xa = a ? a.x + a.w / 2 : x0,
-                  xb = b && leg[1] <= end ? b.x + b.w / 2 : px0;
-                g.save();
-                g.beginPath();
-                g.rect(x0, top, px0 - x0, bot - top);
-                g.clip();
-                g.strokeStyle = "rgba(255,190,0,.95)";
-                g.lineWidth = 2;
-                g.beginPath();
-                pocsBy(lo, hi, (hi - lo) / 6, st, (z) => {
-                  const c = [];
-                  m.forEach(([u, v, x]) => spread(u - lo, v - lo, z,
-                    (j, k) => (c[Math.max(0, j)] =
-                      (c[Math.max(0, j)] || 0) + x * k)));
-                  return c;
-                }).forEach((Q) => {
-                  g.moveTo(xa, Math.round(Y(Q.px)) + 0.5);
-                  g.lineTo(xb, Math.round(Y(Q.px)) + 0.5);
-                });
-                g.stroke();
-                g.restore();
+              if (!m.size || hi - lo <= st) return;
+              const sig = [lo, hi, st, m.size, tot].join(),
+                e = lvCache.get(leg[0]),
+                a = geoAt(leg[0]), b = geoAt(end);
+              if (!e || e.sig !== sig) {
+                if (lvCache.size > 500) lvCache.clear();
+                lvCache.set(leg[0], { sig, px:
+                  pocsBy(lo, hi, (hi - lo) / 6, st, (z) => {
+                    const c = [];
+                    m.forEach(([u, v, x]) => spread(u - lo, v - lo, z,
+                      (j, k) => (c[Math.max(0, j)] =
+                        (c[Math.max(0, j)] || 0) + x * k)));
+                    return c;
+                  }).map((Q) => Q.px) });
               }
+              lvS.push([a ? a.x + a.w / 2 : x0,
+                b && leg[1] <= end ? b.x + b.w / 2 : px0,
+                lvCache.get(leg[0]).px]);
+            });
+            if (lvS.length) {
+              g.save();
+              g.beginPath();
+              g.rect(x0, top, px0 - x0, bot - top);
+              g.clip();
+              g.strokeStyle = "rgba(255,190,0,.95)";
+              g.lineWidth = 2;
+              g.beginPath();
+              lvS.forEach(([xa, xb, px]) => px.forEach((q) => {
+                g.moveTo(xa, Math.round(Y(q)) + 0.5);
+                g.lineTo(xb, Math.round(Y(q)) + 0.5);
+              }));
+              g.stroke();
+              g.restore();
             }
             g.lineWidth = 1;
             const cm = TF === "5m" ? 300000 : 15000,
@@ -9501,7 +9532,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 63;
+      const DEFAULTS_VER = 64;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9541,6 +9572,7 @@
           showIO,
           showIP,
           showT,
+          showLV,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -9635,6 +9667,8 @@
           setShowIP(st.showIP);
         if (st.dv >= 63 && typeof st.showT === "boolean")
           setShowT(st.showT);
+        if (st.dv >= 64 && typeof st.showLV === "boolean")
+          setShowLV(st.showLV);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -9930,6 +9964,7 @@
       $("ioTog").onclick = () => setShowIO(!showIO);
       $("ipTog").onclick = () => setShowIP(!showIP);
       $("tTog").onclick = () => setShowT(!showT);
+      $("lvTog").onclick = () => setShowLV(!showLV);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
