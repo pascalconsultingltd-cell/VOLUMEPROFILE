@@ -564,6 +564,13 @@
                 title="Blue zones (empty lead wings) on the chart"
               >
                 BZ
+              </button
+              ><button
+                id="rkTog"
+                class="a"
+                title="RK: renko on the PF's trades. The first exit of each blue channel sets the brick size: from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move the first brick (thick border); then a brick each further size, 2 sizes to turn. A box from its start to its end; the size in force under the PF"
+              >
+                RK
               </button></span></span
         ></span>
         <span class="grp" title="Main chart"
@@ -689,7 +696,7 @@
                   <button
                     id="lvTog"
                     class="a"
-                    title="LV: each zigzag leg's own vipocs, gold lines over the leg (off: the hovered leg's only)"
+                    title="LV: each finished zigzag leg's own vipocs, gold lines drawn once known: over the leg after it (off: the hovered leg's only, over itself)"
                   >
                     LV
                   </button></span
@@ -1991,6 +1998,65 @@
         fin();
         pfC.set(key, cols);
         return cols;
+      }
+      /*
+       * RK: renko on the PF's trades, the brick size set by each
+       * channel's first exit (bd: per column [upper, lower, new],
+       * edges as at its start: no repaint; a new channel = a new
+       * zone, its later exits do not count). An exit under it: the
+       * highest price inside it to the lower edge = the size and
+       * the first brick (ev); over it: the lowest to the upper
+       * edge. Then a brick each further size, 2 sizes to turn; a
+       * PF box at least.
+       * [[start, end, open, close, ev], ...], kept until a trade.
+       */
+      let rkC = null,
+        showRK = true;
+      function setShowRK(v) {
+        showRK = !!v;
+        $("rkTog").className = showRK ? "a" : "";
+        schedule();
+      }
+      function pfRenko(days, cols, bd) {
+        const n = days.reduce((x, d) =>
+          x + (aggrT.get(d) ? aggrT.get(d).tr.length : 0), 0);
+        if (rkC && rkC.bd === bd && rkC.n === n) return rkC.out;
+        const out = [],
+          end = bd.length < cols.length ? cols[bd.length].t0 : Infinity;
+        let k = -1, was = false, gone = false, mx = 0, mn = 0, tx = 0,
+          tn = 0, S = 0, L = null;
+        days: for (const dS of days) {
+          const d = aggrT.get(dS);
+          if (!d) continue;
+          for (const [tt, p] of d.tr) {
+            if (tt >= end) break days;
+            while (k + 1 < bd.length && tt >= cols[k + 1].t0)
+              if (!bd[++k] || bd[k][2]) was = gone = false;
+            const b = k >= 0 ? bd[k] : null;
+            if (!b || gone) was = false;
+            else if (p <= b[0] && p >= b[1]) {
+              if (!was) (was = true), (mx = mn = p), (tx = tn = tt);
+              else if (p > mx) (mx = p), (tx = tt);
+              else if (p < mn) (mn = p), (tn = tt);
+            } else if (was) {
+              was = false;
+              gone = true;
+              const dn = p < b[1], e = dn ? b[1] : b[0];
+              S = Math.max(cols[k].st, dn ? mx - e : e - mn);
+              out.push((L = [dn ? tx : tn, tt, dn ? e + S : e - S, e, 1]));
+            }
+            while (L) {
+              const [, , o, c] = L, dn = c < o;
+              if (dn ? p <= c - S : p >= c + S)
+                out.push((L = [L[1], tt, c, dn ? c - S : c + S, 0]));
+              else if (dn ? p >= o + S : p <= o - S)
+                out.push((L = [L[1], tt, o, dn ? o + S : o - S, 0]));
+              else break;
+            }
+          }
+        }
+        rkC = { bd, n, out };
+        return out;
       }
       /*
        * V95 (PF alert): a box (a USDT minute's row, on the
@@ -6297,15 +6363,39 @@
               });
               g.stroke();
             });
+            /* RK: the renko's bricks (see pfRenko), each a box from
+               its start to its end over the columns, red down, green
+               up; the brick that set the size: a thick border */
+            const rk = showRK && pfX.length ? pfRenko(pds, items, bd) : [];
+            let ri = 0;
+            const rx = (t) => {
+              while (ri + 1 < pfX.length && pfX[ri + 1][0] <= t) ri++;
+              return t < pfX[0][0] ? pa - sl : pfX[ri][1];
+            };
+            rk.forEach(([t0, t1, o, c, ev]) => {
+              if (t1 < pfX[0][0]) return;
+              const xa = rx(t0) - sl / 2,
+                xb = Math.max(xa + sl, rx(t1) + sl / 2),
+                y = Y(Math.max(o, c)), h = Y(Math.min(o, c)) - y;
+              g.fillStyle = c > o ? "rgba(8,153,129,.22)"
+                : "rgba(229,57,53,.22)";
+              g.strokeStyle = c > o ? "#089981" : "#e53935";
+              g.lineWidth = ev ? 2 : 1;
+              g.fillRect(xa, y, xb - xa, h);
+              g.strokeRect(xa, y, xb - xa, h);
+            });
+            g.lineWidth = 1;
             g.restore();
             /* framed, named, and says so when it is empty */
             panel(pa, pcW);
             g.fillStyle = "#6b7684";
             g.textAlign = "center";
-            const pm = pa + pcW / 2;
-            /* box per day, oldest first */
+            const pm = pa + pcW / 2,
+              rl = rk[rk.length - 1];
+            /* box per day, oldest first; RK: the brick in force */
             g.fillText(
-              "PF, box " + bx,
+              "PF, box " + bx +
+                (rl ? ", brick " + Math.abs(rl[3] - rl[2]).toFixed(0) : ""),
               pm,
               bot + 10,
             );
@@ -7720,13 +7810,17 @@
                profiles or not: the last 3 load, an older one counts
                once in), its vol a sixth of the leg's range (a quarter
                merged clear humps, a tenth split one); gold lines over
-               the leg. LV: every leg in view; off: the hovered one.
-               Kept per leg while its volume is the same */
+               the leg. LV: every finished leg's, drawn once known:
+               over the leg after it (the open leg has none of its
+               own); off: the hovered leg's, over itself. Kept per
+               leg while its volume is the same */
             const lvS = [];
             (!cfg.main || side || !geo || !geo.length ? []
-              : showLV ? zLegs.filter(([a, b]) => b >= geo[0].c.t &&
-                a <= geo[geo.length - 1].c.t)
-              : leg ? [leg] : []).forEach((leg) => {
+              : showLV ? zLegs.slice(0, -1).map((l, j) =>
+                  [l, [l[1], zLegs[j + 1][1]]])
+                .filter(([, [a, b]]) => b >= geo[0].c.t &&
+                  a <= geo[geo.length - 1].c.t)
+              : leg ? [[leg, leg]] : []).forEach(([leg, sp]) => {
               const end = Math.min(leg[1], NOW()), m = new Map();
               let lo = Infinity, hi = -Infinity, st = Infinity, tot = 0;
               for (let dS = dayOf(leg[0]); dS <= end; dS = nextDay(dS)) {
@@ -7751,7 +7845,7 @@
               if (!m.size || hi - lo <= st) return;
               const sig = [lo, hi, st, m.size, tot].join(),
                 e = lvCache.get(leg[0]),
-                a = geoAt(leg[0]), b = geoAt(end);
+                a = geoAt(sp[0]), b = geoAt(Math.min(sp[1], NOW()));
               if (!e || e.sig !== sig) {
                 if (lvCache.size > 500) lvCache.clear();
                 lvCache.set(leg[0], { sig, px:
@@ -7764,7 +7858,7 @@
                   }).map((Q) => Q.px) });
               }
               lvS.push([a ? a.x + a.w / 2 : x0,
-                b && leg[1] <= end ? b.x + b.w / 2 : px0,
+                b && sp[1] <= NOW() ? b.x + b.w / 2 : px0,
                 lvCache.get(leg[0]).px]);
             });
             if (lvS.length) {
@@ -9532,7 +9626,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 64;
+      const DEFAULTS_VER = 65;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9573,6 +9667,7 @@
           showIP,
           showT,
           showLV,
+          showRK,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -9669,6 +9764,8 @@
           setShowT(st.showT);
         if (st.dv >= 64 && typeof st.showLV === "boolean")
           setShowLV(st.showLV);
+        if (st.dv >= 65 && typeof st.showRK === "boolean")
+          setShowRK(st.showRK);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -9965,6 +10062,7 @@
       $("ipTog").onclick = () => setShowIP(!showIP);
       $("tTog").onclick = () => setShowT(!showT);
       $("lvTog").onclick = () => setShowLV(!showLV);
+      $("rkTog").onclick = () => setShowRK(!showRK);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
