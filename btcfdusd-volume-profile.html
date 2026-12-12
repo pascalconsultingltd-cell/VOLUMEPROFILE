@@ -1825,12 +1825,11 @@
          size st from its seconds before t (on FDUSD prices,
          split by overlap); one cursor a day, rebuilt when t
          goes back; null until those seconds are loaded */
-      /* the IC's last volume vipoc per day, for its hysteresis */
+      /* the IC's volume vipoc per day and 30m close (see icFor) */
       const volHys = new Map(),
         zCur = new Map(),
         /* the P's own cursor: volume up to the last 30m close */
         pCur = new Map(),
-        vpC = new Map(),
         kvC = new Map();
       function zoneVol(dS, t, st, cur = zCur) {
         const u = usdtOf(dS),
@@ -2018,11 +2017,14 @@
        * A day (rkRun) goes on from the state the day before
        * ended in (s0) and gives { out: [[start, end, open,
        * close, ev], ...], end: its last state (S the size in
-       * force, N the next one), fin: its channel final }. Once
-       * finished it is kept (rkK, idb "n|day", 40 days) and
-       * never redone: no repaint, whatever days are loaded.
+       * force, N the next one), fin: its channel final }. A slot
+       * whose channel is not final yet (its volume not all in)
+       * stops the day there: the bricks wait, they never come
+       * from a channel that may still change. Once finished a
+       * day is kept (rkK, idb "n|day", 40 days) and never
+       * redone: no repaint, whatever days are loaded.
        */
-      const RK_V = 1,
+      const RK_V = 2,
         rkK = new Map(),
         /* the days not kept yet: day -> { n trades, s0, r } */
         rkLv = new Map(),
@@ -2047,9 +2049,13 @@
         for (const [tt, p] of tr) {
           const q = Math.floor(tt / 3e5);
           if (q !== sl) {
-            sl = q;
             const m = icF(q * 3e5);
-            if (!m.fz) fin = false;
+            /* its channel not final yet: the bricks wait there */
+            if (!m.fz) {
+              fin = false;
+              break;
+            }
+            sl = q;
             if (!m.ic) (pv = b = null), (got = ins = tch = gone = false);
             else {
               const [P, h, l, v] = m.ic;
@@ -4872,7 +4878,7 @@
               return icT.set(fk, stFz.get(key)).get(fk);
             }
             const zv = kv ? zoneVol(dS, te, step) : null,
-              pz = zv && tp > dS ? zoneVol(dS, tp, step, pCur) : null;
+              pz = !!zv && tp > dS;
             const per = new Map(),
               rows = new Map(),
               m = {};
@@ -4904,26 +4910,34 @@
             const sps = ps.length ? subPocs(dS, ps, vf, step, 1) : [];
             /* IC: the latest vipoc, its normal curve's edges (rows
                where its vol mass still gives a brick) */
-            /* the vipoc before, kept per 30m close [its own, the
-               one before it]: the same whatever the calls' order */
-            const hm = volHys.get(dS) || volHys.set(dS, new Map()).get(dS),
-              h0 = hm.get(tp);
-            let pp = h0 ? h0[1] : null;
-            if (!h0) {
-              let tb = -1;
-              hm.forEach((x, t2) => {
-                if (t2 < tp && t2 > tb) (tb = t2), (pp = x[0]);
-              });
+            /* the vipoc on volume at each 30m close of the day up
+               to tp, in order (each needs the one before it: the
+               same whatever the calls' order), one search a close,
+               once its volume is all in (its last second). Until
+               then (cf false) the vipoc before stays and nothing
+               is kept: no repaint */
+            let hm = volHys.get(dS), cf = true, pp = null;
+            if (!hm || hm.k !== step + "|" + vf)
+              volHys.set(dS, (hm = new Map())), (hm.k = step + "|" + vf);
+            if (pz) {
+              const uo = usdtOf(dS), ua = usdtK.get(dS),
+                ul = uo.n ? ua.k[uo.n - 1][0] : -Infinity;
+              for (let t2 = dS + TPO_MS; t2 <= tp; t2 += TPO_MS) {
+                let e = hm.get(t2);
+                if (e === undefined) {
+                  if (!ua.end && ul < Math.min(t2, nextDay(dS)) - 1000) {
+                    cf = false;
+                    break;
+                  }
+                  const z2 = zoneVol(dS, t2, step, pCur),
+                    P = z2 && z2.rows.size ? volPoc(z2, vf, step, pp) : null;
+                  hm.set(t2, (e = P ? P.px : null));
+                }
+                if (e != null) pp = e;
+              }
             }
-            const pk = [dS, tp, step, vf, pp].join();
-            /* one search per 30m close */
-            if (pz && pz.rows.size && !vpC.has(pk)) {
-              if (vpC.size > 500) vpC.clear();
-              vpC.set(pk, volPoc(pz, vf, step, pp));
-            }
-            const T = byAge({ rows, step }, sps).pop(),
-              S = (pz && vpC.get(pk)) || T;
-            if (pz && S && !h0) hm.set(tp, [S.px, pp]);
+            const S = pp != null ? { px: pp }
+              : byAge({ rows, step }, sps).pop();
             if (S) {
               const sg = vf / 1.2816,
                 z = (r) => ncdf((r * step - S.px) / sg),
@@ -4937,7 +4951,7 @@
             }
             /* kept once its candles (and volume) are all loaded;
                in replay only up to RT (the caches are shared) */
-            if (zv && k15.length && k15[0].t <= dS &&
+            if (zv && cf && k15.length && k15[0].t <= dS &&
               !(RPL && t > RT) &&
               k15[k15.length - 1].t >= cut - 9e5) {
               if (stFz.size > 3e4) stFz.clear();
@@ -4954,10 +4968,11 @@
              each from the state the day before ended in, from the
              last kept day on. None kept next to the loaded days:
              a fresh start on the 2nd oldest loaded one (its first
-             15 min need the day before). A finished day is kept
-             once its channel is final and its start is kept too
-             (a fresh start: once no day is still loading). In
-             replay: the kept days before RT's, nothing kept */
+             15 min need the day before), once no day is still
+             loading. A day whose channel is not final stops the
+             chain. A finished day is kept once its channel is
+             final and its start is kept too. In replay: the kept
+             days before RT's, nothing kept */
           let rkM = null;
           const rkGet = () => {
             if (rkM) return rkM;
@@ -4965,7 +4980,8 @@
               kept = (d) => d < d1 && rkK.has(d),
               ok = (d) => {
                 const a = aggrT.get(d);
-                return kept(d) || (!!a && a.tr.length > 0 && (a.end || d === d1));
+                return kept(d) || (!!a && a.tr.length > 0 &&
+                  volOfDay(d) > 0 && (a.end || d === d1));
               };
             rkM = { days, S: 0, N: 0 };
             if (!showRK || !rkIn) return rkM;
@@ -4974,8 +4990,7 @@
             if (!ok(d)) return rkM;
             while (!kept(d) && ok(d - DAY)) d -= DAY;
             if (kept(d)) s = rkK.get(d).end;
-            else if (d < d1) (s = RK0),
-              (solid = !aggrBusy.size && !usdtBusy.size);
+            else if (d < d1 && !aggrBusy.size && !usdtBusy.size) s = RK0;
             else return rkM;
             for (d += DAY; d <= d1; d += DAY) {
               const a = aggrT.get(d);
@@ -4987,7 +5002,8 @@
               }
               days.set(d, c.r.out);
               s = c.r.end;
-              if (solid && a.end && d < d1 && c.r.fin && !RPL) {
+              if (!c.r.fin) break;
+              if (solid && a.end && d < d1 && !RPL) {
                 const v = { v: RK_V, out: c.r.out, end: s };
                 rkK.set(d, v);
                 rkLv.delete(d);
