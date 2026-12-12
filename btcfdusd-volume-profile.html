@@ -568,7 +568,7 @@
               ><button
                 id="rkTog"
                 class="a"
-                title="RK: renko on the PF's trades. The first exit of each blue channel, once the price inside it has touched its vipoc, sets the brick size: half the move from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move a thick line at the exit, dashed back to its extreme, and a brick joins the last one to that edge; then a brick each further size, 2 sizes to turn, a box from its start to its end. An exit before the touch, or a channel the price is never in, changes nothing. The size in force under the PF"
+                title="RK: renko on the PF's trades. The first exit of each blue channel, once the price inside it has touched its vipoc, sets the brick size: half the move from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move marked by a tick at its extreme and one on the edge at the exit, and a brick joins the last one to that edge; then a brick each further size, 2 sizes to turn, a box from its start to its end. An exit before the touch, or a channel the price is never in, changes nothing. The size in force under the PF"
               >
                 RK
               </button></span></span
@@ -2056,13 +2056,12 @@
               S = Math.max(cols[k].st, M / 2);
               out.push([dn ? tx : tn, tt, dn ? e + M : e - M, e, 1]);
               /* the edge beyond the last brick: a brick joins them
-                 (no gap in the renko) and the next ones go on from
-                 the edge, as after the move's last brick; else they
-                 go on from the last brick, at the new size */
-              if (!L || (dn ? e < L[3] : e > L[3])) {
-                if (L) out.push([L[1], tt, L[3], e, 0]);
-                L = [tt, tt, dn ? e + S : e - S, e, 0];
-              }
+                 (no gap in the renko); else the next ones go on from
+                 the last brick, at the new size. The first move: as
+                 if a brick of the new size ended on the edge */
+              if (!L) L = [tt, tt, dn ? e + S : e - S, e, 0];
+              else if (dn ? e < L[3] : e > L[3])
+                out.push((L = [L[1], tt, L[3], e, 0]));
             }
             while (L) {
               const [, , o, c] = L, dn = c < o;
@@ -6386,8 +6385,8 @@
             });
             /* RK: the renko's bricks (see pfRenko), each a box from
                its start to its end over the columns, red down, green
-               up; the move that set the size: a thick line at the
-               exit, dashed back to its extreme */
+               up; the move that set the size: a tick at its extreme
+               and one on the edge at the exit */
             const rk = showRK && pfX.length ? pfRenko(pds, items, bd) : [];
             /* the column trading at t (a move's box starts before
                the bricks drawn before it) */
@@ -6409,17 +6408,12 @@
                 : "rgba(229,57,53,.22)";
               g.strokeStyle = c > o ? "#089981" : "#e53935";
               if (ev) {
-                const xe = rx(t1), yo = Math.round(Y(o)) + 0.5;
-                g.setLineDash([4, 3]);
+                g.lineWidth = 3;
                 g.beginPath();
-                g.moveTo(rx(t0), yo);
-                g.lineTo(xe, yo);
-                g.stroke();
-                g.setLineDash([]);
-                g.lineWidth = 2;
-                g.beginPath();
-                g.moveTo(xe, yo);
-                g.lineTo(xe, Y(c));
+                [[rx(t0), o], [rx(t1), c]].forEach(([x, q]) => {
+                  g.moveTo(x - 7, Math.round(Y(q)) + 0.5);
+                  g.lineTo(x + 7, Math.round(Y(q)) + 0.5);
+                });
                 g.stroke();
                 g.lineWidth = 1;
                 return;
