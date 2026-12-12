@@ -696,7 +696,7 @@
                   <button
                     id="lvTog"
                     class="a"
-                    title="LV: each finished zigzag leg's own vipocs, gold lines drawn once known: over the leg after it (off: the hovered leg's only, over itself)"
+                    title="LV: each finished zigzag leg's own vipocs, gold lines from the next leg's start (once known) until the price touches them (off: the hovered leg's only, over itself)"
                   >
                     LV
                   </button></span
@@ -827,7 +827,7 @@
         return out;
       }
       const subCache = new Map(),
-        /* a zigzag leg's vipocs by its start time (see LV) */
+        /* a zigzag leg's vipocs and their touches, by its start and end (see LV) */
         lvCache = new Map(),
         /* zigzag points per day (see the profiles) */
         zCache = new Map(),
@@ -7809,57 +7809,106 @@
                volume of its 5m periods (its own days, drawn as
                profiles or not: the last 3 load, an older one counts
                once in), its vol a sixth of the leg's range (a quarter
-               merged clear humps, a tenth split one); gold lines over
-               the leg. LV: every finished leg's, drawn once known:
-               over the leg after it (the open leg has none of its
-               own); off: the hovered leg's, over itself. Kept per
-               leg while its volume is the same */
-            const lvS = [];
-            (!cfg.main || side || !geo || !geo.length ? []
-              : showLV ? zLegs.slice(0, -1).map((l, j) =>
-                  [l, [l[1], zLegs[j + 1][1]]])
-                .filter(([, [a, b]]) => b >= geo[0].c.t &&
-                  a <= geo[geo.length - 1].c.t)
-              : leg ? [[leg, leg]] : []).forEach(([leg, sp]) => {
-              const end = Math.min(leg[1], NOW()), m = new Map();
-              let lo = Infinity, hi = -Infinity, st = Infinity, tot = 0;
-              for (let dS = dayOf(leg[0]); dS <= end; dS = nextDay(dS)) {
-                const P = dayProf(dS);
-                if (P.poc == null) continue;
-                if (dS >= dayOf(NOW()) - 2 * DAY)
-                  loadAggr(dS), loadUsdt(dS);
-                const pv = perVol(dS, P.step);
-                if (!pv) continue;
-                st = Math.min(st, P.step);
-                for (let i = Math.max(0, Math.floor((leg[0] - dS) / PV_MS));
-                  i <= Math.floor((end - dS) / PV_MS) && i < 288; i++)
-                  (pv.p[i] || []).forEach((x, r) => {
-                    const k = P.step + "|" + r, e = m.get(k);
-                    if (e) e[2] += x;
-                    else m.set(k, [r * P.step, (r + 1) * P.step, x]);
-                    tot += x;
-                    lo = Math.min(lo, r * P.step);
-                    hi = Math.max(hi, (r + 1) * P.step);
-                  });
+               merged clear humps, a tenth split one); gold lines.
+               LV: every finished leg's, each from the next leg's
+               start (once known) until a later candle touches it,
+               to the right edge while none has (the open leg has
+               none of its own); off: the hovered leg's, over itself.
+               Kept per leg: for good once its periods are all in */
+            const lvS = [],
+              gN = geo ? geo.length : 0,
+              /* the last drawn candle at or before t, -1: none */
+              gi = (t) => {
+                let a = 0, b = gN;
+                while (a < b) {
+                  const m = (a + b) >> 1;
+                  if (geo[m].c.t <= t) a = m + 1;
+                  else b = m;
+                }
+                return a - 1;
+              },
+              gx = (i) => geo[i].x + geo[i].w / 2;
+            (!cfg.main || side || !gN ? []
+              : showLV ? zLegs.slice(0, -1).filter((l) =>
+                  l[1] <= geo[gN - 1].c.t)
+              : leg ? [leg] : []).forEach((leg) => {
+              const now = NOW(), end = Math.min(leg[1], now),
+                key = leg[0] + "|" + leg[1];
+              let e = lvCache.get(key);
+              if (!e || !e.fin) {
+                const m = new Map();
+                let lo = Infinity, hi = -Infinity, st = Infinity, tot = 0,
+                  fin = leg[1] + PV_MS <= now;
+                for (let dS = dayOf(leg[0]); dS <= end; dS = nextDay(dS)) {
+                  const P = dayProf(dS);
+                  if (P.poc == null) {
+                    fin = false;
+                    continue;
+                  }
+                  if (dS >= dayOf(now) - 2 * DAY)
+                    loadAggr(dS), loadUsdt(dS);
+                  const pv = perVol(dS, P.step);
+                  if (!pv || pv.last <
+                    Math.min(leg[1] + PV_MS, dS + DAY) - 2000) fin = false;
+                  if (!pv) continue;
+                  st = Math.min(st, P.step);
+                  for (let i = Math.max(0, Math.floor((leg[0] - dS) / PV_MS));
+                    i <= Math.floor((end - dS) / PV_MS) && i < 288; i++)
+                    (pv.p[i] || []).forEach((x, r) => {
+                      const k = P.step + "|" + r, e = m.get(k);
+                      if (e) e[2] += x;
+                      else m.set(k, [r * P.step, (r + 1) * P.step, x]);
+                      tot += x;
+                      lo = Math.min(lo, r * P.step);
+                      hi = Math.max(hi, (r + 1) * P.step);
+                    });
+                }
+                if (!m.size || hi - lo <= st) return;
+                const sig = [lo, hi, st, m.size, tot].join();
+                if (!e || e.sig !== sig) {
+                  if (lvCache.size > 2000) lvCache.clear();
+                  /* tc: the candle that touched each line; up: the
+                     last closed candle looked at */
+                  lvCache.set(key, (e = { sig, tc: [], up: 0, px:
+                    pocsBy(lo, hi, (hi - lo) / 6, st, (z) => {
+                      const c = [];
+                      m.forEach(([u, v, x]) => spread(u - lo, v - lo, z,
+                        (j, k) => (c[Math.max(0, j)] =
+                          (c[Math.max(0, j)] || 0) + x * k)));
+                      return c;
+                    }).map((Q) => Q.px) }));
+                }
+                e.fin = fin;
               }
-              if (!m.size || hi - lo <= st) return;
-              const sig = [lo, hi, st, m.size, tot].join(),
-                e = lvCache.get(leg[0]),
-                a = geoAt(sp[0]), b = geoAt(Math.min(sp[1], NOW()));
-              if (!e || e.sig !== sig) {
-                if (lvCache.size > 500) lvCache.clear();
-                lvCache.set(leg[0], { sig, px:
-                  pocsBy(lo, hi, (hi - lo) / 6, st, (z) => {
-                    const c = [];
-                    m.forEach(([u, v, x]) => spread(u - lo, v - lo, z,
-                      (j, k) => (c[Math.max(0, j)] =
-                        (c[Math.max(0, j)] || 0) + x * k)));
-                    return c;
-                  }).map((Q) => Q.px) });
+              if (!showLV) {
+                const a = gi(leg[0]), b = gi(end);
+                e.px.forEach((q) => lvS.push([a < 0 ? x0 : gx(a),
+                  b >= 0 && leg[1] <= end ? gx(b) : px0, q]));
+                return;
               }
-              lvS.push([a ? a.x + a.w / 2 : x0,
-                b && sp[1] <= NOW() ? b.x + b.w / 2 : px0,
-                lvCache.get(leg[0]).px]);
+              /* touches: the candles after the leg not looked at yet
+                 (the forming one again each time) */
+              let a = 0, b = arr.length;
+              const t0 = Math.max(leg[1], e.up);
+              while (a < b) {
+                const m = (a + b) >> 1;
+                if (arr[m].t <= t0) a = m + 1;
+                else b = m;
+              }
+              for (; a < arr.length && arr[a].t < now; a++) {
+                const q = arr[a];
+                if (okC(q)) e.px.forEach((p, j) => {
+                  if (e.tc[j] == null && q.l <= p && q.h >= p) e.tc[j] = q.t;
+                });
+                if (a + 1 < arr.length && arr[a + 1].t < now) e.up = q.t;
+              }
+              const ia = gi(leg[1]);
+              e.px.forEach((q, j) => {
+                const tt = e.tc[j] != null && e.tc[j] < now ? e.tc[j] : null;
+                if (tt != null && tt < geo[0].c.t) return;
+                lvS.push([ia < 0 ? x0 : gx(ia),
+                  tt == null || tt > geo[gN - 1].c.t ? px0 : gx(gi(tt)), q]);
+              });
             });
             if (lvS.length) {
               g.save();
@@ -7869,10 +7918,10 @@
               g.strokeStyle = "rgba(255,190,0,.95)";
               g.lineWidth = 2;
               g.beginPath();
-              lvS.forEach(([xa, xb, px]) => px.forEach((q) => {
+              lvS.forEach(([xa, xb, q]) => {
                 g.moveTo(xa, Math.round(Y(q)) + 0.5);
                 g.lineTo(xb, Math.round(Y(q)) + 0.5);
-              }));
+              });
               g.stroke();
               g.restore();
             }
