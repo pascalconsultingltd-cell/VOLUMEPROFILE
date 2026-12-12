@@ -568,7 +568,7 @@
               ><button
                 id="rkTog"
                 class="a"
-                title="RK: renko on the PF's trades. The first exit of each blue channel sets the brick size: from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move the first brick (thick border); then a brick each further size, 2 sizes to turn. A box from its start to its end; the size in force under the PF"
+                title="RK: renko on the PF's trades. The first exit of each blue channel sets the brick size: half the move from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move the thick box; then a brick each further size, 2 sizes to turn. A channel the price is never in changes nothing. A box from its start to its end; the size in force under the PF"
               >
                 RK
               </button></span></span
@@ -2003,12 +2003,15 @@
        * RK: renko on the PF's trades, the brick size set by each
        * channel's first exit (bd: per column [upper, lower, new],
        * edges as at its start: no repaint; a new channel = a new
-       * zone, its later exits do not count). An exit under it: the
-       * highest price inside it to the lower edge = the size and
-       * the first brick (ev); over it: the lowest to the upper
+       * zone, its later exits do not count; a channel the price
+       * is never in sets nothing: the size in force goes on). An
+       * exit under it: the move from the highest price inside it
+       * to the lower edge (ev: that move, a box of 2 bricks), the
+       * size = half of it; over it: from the lowest to the upper
        * edge. Then a brick each further size, 2 sizes to turn; a
        * PF box at least.
-       * [[start, end, open, close, ev], ...], kept until a trade.
+       * [[start, end, open, close, ev], ...] and .S, the size in
+       * force; kept until a trade.
        */
       let rkC = null,
         showRK = true;
@@ -2041,9 +2044,12 @@
             } else if (was) {
               was = false;
               gone = true;
-              const dn = p < b[1], e = dn ? b[1] : b[0];
-              S = Math.max(cols[k].st, dn ? mx - e : e - mn);
-              out.push((L = [dn ? tx : tn, tt, dn ? e + S : e - S, e, 1]));
+              const dn = p < b[1], e = dn ? b[1] : b[0],
+                M = Math.max(cols[k].st, dn ? mx - e : e - mn);
+              S = Math.max(cols[k].st, M / 2);
+              out.push([dn ? tx : tn, tt, dn ? e + M : e - M, e, 1]);
+              /* the move's last brick: the next ones go on from it */
+              L = [tt, tt, dn ? e + S : e - S, e, 0];
             }
             while (L) {
               const [, , o, c] = L, dn = c < o;
@@ -2055,6 +2061,7 @@
             }
           }
         }
+        out.S = S;
         rkC = { bd, n, out };
         return out;
       }
@@ -6390,12 +6397,11 @@
             panel(pa, pcW);
             g.fillStyle = "#6b7684";
             g.textAlign = "center";
-            const pm = pa + pcW / 2,
-              rl = rk[rk.length - 1];
+            const pm = pa + pcW / 2;
             /* box per day, oldest first; RK: the brick in force */
             g.fillText(
               "PF, box " + bx +
-                (rl ? ", brick " + Math.abs(rl[3] - rl[2]).toFixed(0) : ""),
+                (rk.S ? ", brick " + rk.S.toFixed(0) : ""),
               pm,
               bot + 10,
             );
