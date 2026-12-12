@@ -568,7 +568,7 @@
               ><button
                 id="rkTog"
                 class="a"
-                title="RK: renko on the PF's trades. The first exit of each blue channel sets the brick size: half the move from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move the thick box; then a brick each further size, 2 sizes to turn. A channel the price is never in changes nothing. A box from its start to its end; the size in force under the PF"
+                title="RK: renko on the PF's trades. The first exit of each blue channel, once the price inside it has touched its vipoc, sets the brick size: half the move from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), that move a thick line at the exit, dashed back to its extreme; then a brick each further size, 2 sizes to turn, a box from its start to its end. An exit before the touch, or a channel the price is never in, changes nothing. The size in force under the PF"
               >
                 RK
               </button></span></span
@@ -2001,15 +2001,16 @@
       }
       /*
        * RK: renko on the PF's trades, the brick size set by each
-       * channel's first exit (bd: per column [upper, lower, new],
-       * edges as at its start: no repaint; a new channel = a new
-       * zone, its later exits do not count; a channel the price
-       * is never in sets nothing: the size in force goes on). An
-       * exit under it: the move from the highest price inside it
-       * to the lower edge (ev: that move, a box of 2 bricks), the
-       * size = half of it; over it: from the lowest to the upper
-       * edge. Then a brick each further size, 2 sizes to turn; a
-       * PF box at least.
+       * channel's first exit once the price inside it has touched
+       * its vipoc (bd: per column [upper, lower, new, vipoc], as
+       * at its start: no repaint; a new channel = a new zone, its
+       * later exits do not count; an exit before the touch, or a
+       * channel the price is never in, sets nothing: the size in
+       * force goes on). An exit under it: the move from the
+       * highest price inside it to the lower edge (ev: that move,
+       * 2 bricks), the size = half of it; over it: from the
+       * lowest to the upper edge. Then a brick each further size,
+       * 2 sizes to turn; a PF box at least.
        * [[start, end, open, close, ev], ...] and .S, the size in
        * force; kept until a trade.
        */
@@ -2026,23 +2027,28 @@
         if (rkC && rkC.bd === bd && rkC.n === n) return rkC.out;
         const out = [],
           end = bd.length < cols.length ? cols[bd.length].t0 : Infinity;
-        let k = -1, was = false, gone = false, mx = 0, mn = 0, tx = 0,
-          tn = 0, S = 0, L = null;
+        /* got: the price has been in the channel; ins: it is now;
+           tch: it has touched the vipoc; gone: the size is set */
+        let k = -1, got = false, ins = false, tch = false, gone = false,
+          mx = 0, mn = 0, tx = 0, tn = 0, S = 0, L = null;
         days: for (const dS of days) {
           const d = aggrT.get(dS);
           if (!d) continue;
           for (const [tt, p] of d.tr) {
             if (tt >= end) break days;
             while (k + 1 < bd.length && tt >= cols[k + 1].t0)
-              if (!bd[++k] || bd[k][2]) was = gone = false;
+              if (!bd[++k] || bd[k][2]) got = ins = tch = gone = false;
             const b = k >= 0 ? bd[k] : null;
-            if (!b || gone) was = false;
+            if (!b || gone) ins = false;
             else if (p <= b[0] && p >= b[1]) {
-              if (!was) (was = true), (mx = mn = p), (tx = tn = tt);
+              if (!got) (got = true), (mx = mn = p), (tx = tn = tt);
               else if (p > mx) (mx = p), (tx = tt);
               else if (p < mn) (mn = p), (tn = tt);
-            } else if (was) {
-              was = false;
+              if (mn <= b[3] && mx >= b[3]) tch = true;
+              ins = true;
+            } else if (ins && !tch) ins = false;
+            else if (ins) {
+              ins = false;
               gone = true;
               const dn = p < b[1], e = dn ? b[1] : b[0],
                 M = Math.max(cols[k].st, dn ? mx - e : e - mn);
@@ -6306,7 +6312,8 @@
                 if (rs) (hi = h), (lo = l);
                 else (hi = Math.max(hi, h)), (lo = Math.min(lo, l));
                 pv = p;
-                return [hi, lo, rs];
+                /* p: its vipoc, for RK */
+                return [hi, lo, rs, p];
               }) };
             }
             const bd = pfBd.bd;
@@ -6372,7 +6379,8 @@
             });
             /* RK: the renko's bricks (see pfRenko), each a box from
                its start to its end over the columns, red down, green
-               up; the brick that set the size: a thick border */
+               up; the move that set the size: a thick line at the
+               exit, dashed back to its extreme */
             const rk = showRK && pfX.length ? pfRenko(pds, items, bd) : [];
             /* the column trading at t (a move's box starts before
                the bricks drawn before it) */
@@ -6393,7 +6401,22 @@
               g.fillStyle = c > o ? "rgba(8,153,129,.22)"
                 : "rgba(229,57,53,.22)";
               g.strokeStyle = c > o ? "#089981" : "#e53935";
-              g.lineWidth = ev ? 2 : 1;
+              if (ev) {
+                const xe = rx(t1), yo = Math.round(Y(o)) + 0.5;
+                g.setLineDash([4, 3]);
+                g.beginPath();
+                g.moveTo(rx(t0), yo);
+                g.lineTo(xe, yo);
+                g.stroke();
+                g.setLineDash([]);
+                g.lineWidth = 2;
+                g.beginPath();
+                g.moveTo(xe, yo);
+                g.lineTo(xe, Y(c));
+                g.stroke();
+                g.lineWidth = 1;
+                return;
+              }
               g.fillRect(xa, y, xb - xa, h);
               g.strokeRect(xa, y, xb - xa, h);
             });
