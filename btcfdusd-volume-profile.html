@@ -568,7 +568,7 @@
               ><button
                 id="rkTog"
                 class="a"
-                title="RK: renko on the PF's trades: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from its start to its end. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), marked by two ticks; half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. Under the PF: the size in force and the next one"
+                title="RK: renko on the trades, drawn on the PF and on the main chart: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from its start to its end. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), marked by two ticks; half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. A finished day's bricks are kept (40 days) and never change. Under the PF: the size in force and the next one"
               >
                 RK
               </button></span></span
@@ -1419,7 +1419,7 @@
       };
       idb.keys().then((ks) => (ks || []).forEach((k) =>
         +k.split("|")[1] < dayOf(Date.now()) -
-          (k[0] === "m" ? 40 : 15) * 864e5 && idb.del(k)));
+          ("mn".includes(k[0]) ? 40 : 15) * 864e5 && idb.del(k)));
       const keepA = (d, dS) => keepDay(d, "a|" + dS, () => ({
         last: d.last, end: d.end, t: Float64Array.from(
           d.tr.flatMap((x) => [x[0], x[1], x[2], x[3] ? 1 : 0])) }));
@@ -2000,82 +2000,97 @@
         return cols;
       }
       /*
-       * RK: renko on the PF's trades, classic: a brick each time
-       * the price goes one size past the last brick's close, a
-       * turn brick (from the last brick's open) when it comes
-       * back one size past that open. The size comes from the
-       * channel (bd: per column [upper, lower, new, vipoc], as at
-       * its start: no repaint): a channel's first exit, once the
-       * price inside it has touched its vipoc, measures a move
-       * (ev), from the highest price inside it to the lower edge
-       * broken, or from the lowest to the upper edge; half of it
-       * (a PF box at least) is the next size, taken at the next
-       * turn only: bricks going the same way keep their size. A
-       * new channel = a new zone; its later exits, an exit before
-       * the touch, a channel the price is never in: nothing.
-       * The first move starts the renko on its edge.
-       * [[start, end, open, close, ev], ...], .S the size in
-       * force, .N the next one (0: none); kept until a trade.
+       * RK: renko on the trades, classic: a brick each time the
+       * price goes one size past the last brick's close, a turn
+       * brick (from the last brick's open) when it comes back
+       * one size past that open. The size comes from the channel
+       * (icF at each 5m start, as then: no repaint; its edges
+       * widen until a new vipoc, a move of 1 vol or more): a
+       * channel's first exit, once the price inside it has
+       * touched its vipoc, measures a move (ev), from the highest
+       * price inside it to the lower edge broken, or from the
+       * lowest to the upper edge; half of it (a PF box at least)
+       * is the next size, taken at the next turn only: bricks
+       * going the same way keep their size. A new channel = a new
+       * zone; its later exits, an exit before the touch, a
+       * channel the price is never in: nothing. The first move
+       * ever starts the renko on its edge.
+       * A day (rkRun) goes on from the state the day before
+       * ended in (s0) and gives { out: [[start, end, open,
+       * close, ev], ...], end: its last state (S the size in
+       * force, N the next one), fin: its channel final }. Once
+       * finished it is kept (rkK, idb "n|day", 40 days) and
+       * never redone: no repaint, whatever days are loaded.
        */
-      let rkC = null,
+      const RK_V = 1,
+        rkK = new Map(),
+        /* the days not kept yet: day -> { n trades, s0, r } */
+        rkLv = new Map(),
+        RK0 = { hi: 0, lo: 0, pv: null, b: null, sl: -1, got: false,
+          ins: false, tch: false, gone: false, mx: 0, mn: 0, tx: 0,
+          tn: 0, S: 0, N: 0, L: null };
+      /* rkIn: the kept days are read */
+      let rkIn = false,
         showRK = true;
       function setShowRK(v) {
         showRK = !!v;
         $("rkTog").className = showRK ? "a" : "";
         schedule();
       }
-      function pfRenko(days, cols, bd) {
-        const n = days.reduce((x, d) =>
-          x + (aggrT.get(d) ? aggrT.get(d).tr.length : 0), 0);
-        if (rkC && rkC.bd === bd && rkC.n === n) return rkC.out;
-        const out = [],
-          end = bd.length < cols.length ? cols[bd.length].t0 : Infinity;
-        /* got: the price has been in the channel; ins: it is now;
-           tch: it has touched the vipoc; gone: the size is set */
-        let k = -1, got = false, ins = false, tch = false, gone = false,
-          mx = 0, mn = 0, tx = 0, tn = 0, S = 0, N = 0, L = null;
-        days: for (const dS of days) {
-          const d = aggrT.get(dS);
-          if (!d) continue;
-          for (const [tt, p] of d.tr) {
-            if (tt >= end) break days;
-            while (k + 1 < bd.length && tt >= cols[k + 1].t0)
-              if (!bd[++k] || bd[k][2]) got = ins = tch = gone = false;
-            const b = k >= 0 ? bd[k] : null;
-            if (!b || gone) ins = false;
-            else if (p <= b[0] && p >= b[1]) {
-              if (!got) (got = true), (mx = mn = p), (tx = tn = tt);
-              else if (p > mx) (mx = p), (tx = tt);
-              else if (p < mn) (mn = p), (tn = tt);
-              if (mn <= b[3] && mx >= b[3]) tch = true;
-              ins = true;
-            } else if (ins && !tch) ins = false;
-            else if (ins) {
-              ins = false;
-              gone = true;
-              const dn = p < b[1], e = dn ? b[1] : b[0],
-                M = Math.max(cols[k].st, dn ? mx - e : e - mn);
-              N = Math.max(cols[k].st, M / 2);
-              out.push([dn ? tx : tn, tt, dn ? e + M : e - M, e, 1]);
-              /* the first move: as if a brick ended on the edge */
-              if (!L) (S = N), (N = 0), (L = [tt, tt, dn ? e + S : e - S, e, 0]);
-            }
-            while (L) {
-              const [, , o, c] = L, dn = c < o, R = N || S;
-              if (dn ? p <= c - S : p >= c + S)
-                out.push((L = [L[1], tt, c, dn ? c - S : c + S, 0]));
-              else if (dn ? p >= o + R : p <= o - R) {
-                S = R;
-                N = 0;
-                out.push((L = [L[1], tt, o, dn ? o + S : o - S, 0]));
-              } else break;
+      function rkRun(dS, s0, tr, icF) {
+        const out = [], st = pfStep(dS);
+        /* b: the channel [upper, lower, vipoc]; sl: its 5m slot;
+           got: the price has been in it; ins: it is now; tch: it
+           has touched the vipoc; gone: the move is measured */
+        let { hi, lo, pv, b, sl, got, ins, tch, gone, mx, mn, tx, tn,
+          S, N, L } = s0, fin = true;
+        for (const [tt, p] of tr) {
+          const q = Math.floor(tt / 3e5);
+          if (q !== sl) {
+            sl = q;
+            const m = icF(q * 3e5);
+            if (!m.fz) fin = false;
+            if (!m.ic) (pv = b = null), (got = ins = tch = gone = false);
+            else {
+              const [P, h, l, v] = m.ic;
+              if (pv === null || Math.abs(P - pv) >= v - P)
+                (hi = h), (lo = l), (got = ins = tch = gone = false);
+              else (hi = Math.max(hi, h)), (lo = Math.min(lo, l));
+              pv = P;
+              b = [hi, lo, P];
             }
           }
+          if (!b || gone) ins = false;
+          else if (p <= b[0] && p >= b[1]) {
+            if (!got) (got = true), (mx = mn = p), (tx = tn = tt);
+            else if (p > mx) (mx = p), (tx = tt);
+            else if (p < mn) (mn = p), (tn = tt);
+            if (mn <= b[2] && mx >= b[2]) tch = true;
+            ins = true;
+          } else if (ins && !tch) ins = false;
+          else if (ins) {
+            ins = false;
+            gone = true;
+            const dn = p < b[1], e = dn ? b[1] : b[0],
+              M = Math.max(st, dn ? mx - e : e - mn);
+            N = Math.max(st, M / 2);
+            out.push([dn ? tx : tn, tt, dn ? e + M : e - M, e, 1]);
+            /* the first move: as if a brick ended on the edge */
+            if (!L) (S = N), (N = 0), (L = [tt, tt, dn ? e + S : e - S, e, 0]);
+          }
+          while (L) {
+            const [, , o, c] = L, dn = c < o, R = N || S;
+            if (dn ? p <= c - S : p >= c + S)
+              out.push((L = [L[1], tt, c, dn ? c - S : c + S, 0]));
+            else if (dn ? p >= o + R : p <= o - R) {
+              S = R;
+              N = 0;
+              out.push((L = [L[1], tt, o, dn ? o + S : o - S, 0]));
+            } else break;
+          }
         }
-        out.S = S;
-        out.N = N;
-        rkC = { bd, n, out };
-        return out;
+        return { out, fin, end: { hi, lo, pv, b, sl, got, ins, tch, gone,
+          mx, mn, tx, tn, S, N, L } };
       }
       /*
        * V95 (PF alert): a box (a USDT minute's row, on the
@@ -4889,9 +4904,18 @@
             const sps = ps.length ? subPocs(dS, ps, vf, step, 1) : [];
             /* IC: the latest vipoc, its normal curve's edges (rows
                where its vol mass still gives a brick) */
-            const hp = volHys.get(dS),
-              pp = hp && hp.t < tp ? hp.px : null,
-              pk = [dS, tp, step, vf, pp].join();
+            /* the vipoc before, kept per 30m close [its own, the
+               one before it]: the same whatever the calls' order */
+            const hm = volHys.get(dS) || volHys.set(dS, new Map()).get(dS),
+              h0 = hm.get(tp);
+            let pp = h0 ? h0[1] : null;
+            if (!h0) {
+              let tb = -1;
+              hm.forEach((x, t2) => {
+                if (t2 < tp && t2 > tb) (tb = t2), (pp = x[0]);
+              });
+            }
+            const pk = [dS, tp, step, vf, pp].join();
             /* one search per 30m close */
             if (pz && pz.rows.size && !vpC.has(pk)) {
               if (vpC.size > 500) vpC.clear();
@@ -4899,8 +4923,7 @@
             }
             const T = byAge({ rows, step }, sps).pop(),
               S = (pz && vpC.get(pk)) || T;
-            if (pz && S && (!hp || hp.t < tp))
-              volHys.set(dS, { t: tp, px: S.px });
+            if (pz && S && !h0) hm.set(tp, [S.px, pp]);
             if (S) {
               const sg = vf / 1.2816,
                 z = (r) => ncdf((r * step - S.px) / sg),
@@ -4919,10 +4942,61 @@
               k15[k15.length - 1].t >= cut - 9e5) {
               if (stFz.size > 3e4) stFz.clear();
               if (icT.size > 3e4) icT.clear();
+              /* fz: final (see rkRun) */
+              m.fz = 1;
               stFz.set(key, m);
               icT.set(fk, m);
             }
             return m;
+          };
+          /* RK: the renko's bricks per day (see rkRun), once per
+             draw: the kept days as kept; the others worked out,
+             each from the state the day before ended in, from the
+             last kept day on. None kept next to the loaded days:
+             a fresh start on the 2nd oldest loaded one (its first
+             15 min need the day before). A finished day is kept
+             once its channel is final and its start is kept too
+             (a fresh start: once no day is still loading). In
+             replay: the kept days before RT's, nothing kept */
+          let rkM = null;
+          const rkGet = () => {
+            if (rkM) return rkM;
+            const d1 = dayOf(NOW()), days = new Map(),
+              kept = (d) => d < d1 && rkK.has(d),
+              ok = (d) => {
+                const a = aggrT.get(d);
+                return kept(d) || (!!a && a.tr.length > 0 && (a.end || d === d1));
+              };
+            rkM = { days, S: 0, N: 0 };
+            if (!showRK || !rkIn) return rkM;
+            rkK.forEach((v, d) => d < d1 && days.set(d, v.out));
+            let d = d1, s = null, solid = true;
+            if (!ok(d)) return rkM;
+            while (!kept(d) && ok(d - DAY)) d -= DAY;
+            if (kept(d)) s = rkK.get(d).end;
+            else if (d < d1) (s = RK0),
+              (solid = !aggrBusy.size && !usdtBusy.size);
+            else return rkM;
+            for (d += DAY; d <= d1; d += DAY) {
+              const a = aggrT.get(d);
+              let c = rkLv.get(d);
+              if (!c || c.n !== a.tr.length || c.s0 !== s || !c.r.fin) {
+                if (rkLv.size > 8) rkLv.clear();
+                rkLv.set(d, (c = { n: a.tr.length, s0: s,
+                  r: rkRun(d, s, a.tr, icFor) }));
+              }
+              days.set(d, c.r.out);
+              s = c.r.end;
+              if (solid && a.end && d < d1 && c.r.fin && !RPL) {
+                const v = { v: RK_V, out: c.r.out, end: s };
+                rkK.set(d, v);
+                rkLv.delete(d);
+                idb.put("n|" + d, v);
+              } else solid = false;
+            }
+            rkM.S = s.S;
+            rkM.N = s.N;
+            return rkM;
           };
           /* Alt+R: prices centred on the previous day's last
              sub POC (the ladder's 0; else the latest POC), 6
@@ -6383,11 +6457,16 @@
               });
               g.stroke();
             });
-            /* RK: the renko's bricks (see pfRenko), each a box from
+            /* RK: the renko's bricks (see rkRun), each a box from
                its start to its end over the columns, red down, green
                up; the move that set the size: a tick at its extreme
-               and one on the edge at the exit */
-            const rk = showRK && pfX.length ? pfRenko(pds, items, bd) : [];
+               and one on the edge at the exit; none after the last
+               column shown */
+            const rkR = rkGet(),
+              rkE = k1 < items.length ? items[k1].t0 : Infinity,
+              rk = !showRK || !pfX.length ? []
+                : pds.flatMap((d) => rkR.days.get(d) || [])
+                  .filter((q) => q[0] < rkE);
             /* the column trading at t (a move's box starts before
                the bricks drawn before it) */
             const rx = (t) => {
@@ -6431,8 +6510,8 @@
             /* box per day, oldest first; RK: the brick in force */
             g.fillText(
               "PF, box " + bx +
-                (rk.S ? ", brick " + rk.S.toFixed(0) +
-                  (rk.N ? " (" + rk.N.toFixed(0) + " at the turn)" : "") : ""),
+                (rkR.S ? ", brick " + rkR.S.toFixed(0) +
+                  (rkR.N ? " (" + rkR.N.toFixed(0) + " at the turn)" : "") : ""),
               pm,
               bot + 10,
             );
@@ -7947,6 +8026,40 @@
                   tt == null || tt > geo[gN - 1].c.t ? px0 : gx(gi(tt)), q]);
               });
             });
+            /* RK: the renko's bricks on the candles (see rkRun), as
+               on the PF: a box from its start to its end, the move
+               that set a size two ticks */
+            if (cfg.main && !side && gN && showRK) {
+              const R = rkGet(), ta = geo[0].c.t, tb = geo[gN - 1].c.t,
+                xo = (t) => (t < ta ? x0 : gx(gi(t)));
+              g.save();
+              g.beginPath();
+              g.rect(x0, top, px0 - x0, bot - top);
+              g.clip();
+              for (let d = dayOf(ta); d <= tb; d += DAY)
+                (R.days.get(d) || []).forEach(([t0, t1, o, c, ev]) => {
+                  if (t1 < ta) return;
+                  const xa = xo(t0), xb = Math.max(xa + 2, xo(t1)),
+                    y = Y(Math.max(o, c)), h = Y(Math.min(o, c)) - y;
+                  g.fillStyle = c > o ? "rgba(8,153,129,.13)"
+                    : "rgba(229,57,53,.13)";
+                  g.strokeStyle = c > o ? "#089981" : "#e53935";
+                  if (ev) {
+                    g.lineWidth = 3;
+                    g.beginPath();
+                    [[xa, o], [xo(t1), c]].forEach(([x, q]) => {
+                      g.moveTo(x - 6, Math.round(Y(q)) + 0.5);
+                      g.lineTo(x + 6, Math.round(Y(q)) + 0.5);
+                    });
+                    g.stroke();
+                    g.lineWidth = 1;
+                    return;
+                  }
+                  g.fillRect(xa, y, xb - xa, h);
+                  g.strokeRect(xa, y, xb - xa, h);
+                });
+              g.restore();
+            }
             if (lvS.length) {
               g.save();
               g.beginPath();
@@ -10371,6 +10484,14 @@
           .concat(k15) : a;
         schedule();
       });
+      /* RK: the kept days' bricks, read before any is worked out */
+      idb.keys().then((ks) => Promise.all((ks || [])
+        .filter((k) => k.startsWith("n|")).map((k) => idb.get(k)
+          .then((v) => v && v.v === RK_V && rkK.set(+k.slice(2), v)))))
+        .then(() => {
+          rkIn = true;
+          schedule();
+        });
       idb.get("big").then((a) => {
         (a || []).forEach(([k, f]) => bigK.has(k) ||
           bigK.set(k, f));
