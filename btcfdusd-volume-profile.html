@@ -703,7 +703,7 @@
                   ><button
                     id="gbTog"
                     class="a"
-                    title="GB: a box between LV's gold lines (LV on), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), where LV draws it"
+                    title="GB: a box between LV's gold lines (LV on or off), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), where LV draws it"
                   >
                     GB
                   </button></span
@@ -8045,10 +8045,14 @@
                 return a - 1;
               },
               gx = (i) => geo[i].x + geo[i].w / 2;
+            /* fl: the finished legs (LV's lines, GB's boxes); LV
+               off: the hovered leg too */
+            const hov = leg,
+              fl = !cfg.main || side || !gN || !(showLV || showGB) ? []
+                : zLegs.slice(0, -1).filter((l) => l[1] <= geo[gN - 1].c.t);
             (!cfg.main || side || !gN ? []
-              : showLV ? zLegs.slice(0, -1).filter((l) =>
-                  l[1] <= geo[gN - 1].c.t)
-              : leg ? [leg] : []).forEach((leg) => {
+              : showLV || !hov || fl.includes(hov) ? fl
+              : [...fl, hov]).forEach((leg) => {
               const now = NOW(), end = Math.min(leg[1], now),
                 key = leg[0] + "|" + leg[1];
               let e = lvCache.get(key);
@@ -8099,8 +8103,11 @@
               }
               if (!showLV) {
                 const a = gi(leg[0]), b = gi(end);
-                e.px.forEach((q) => lvS.push([a < 0 ? x0 : gx(a),
-                  b >= 0 && leg[1] <= end ? gx(b) : px0, q]));
+                if (leg === hov)
+                  e.px.forEach((q) => lvS.push([a < 0 ? x0 : gx(a),
+                    b >= 0 && leg[1] <= end ? gx(b) : px0, q]));
+                if (showGB && fl.includes(leg))
+                  lvE.push([leg[2] == null ? leg[1] : leg[2], e.px]);
                 return;
               }
               /* touches: the candles after the leg not looked at yet
