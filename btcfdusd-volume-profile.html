@@ -696,14 +696,14 @@
                   <button
                     id="lvTog"
                     class="a"
-                    title="LV: each finished zigzag leg's own vipocs, gold lines from the next leg's start (once known) until the price touches them (off: the hovered leg's only, over itself)"
+                    title="LV: each finished zigzag leg's own vipocs, gold lines from the candle after the one that confirmed the leg's end (no repaint) until a later candle touches them (off: the hovered leg's only, over itself)"
                   >
                     LV
                   </button
                   ><button
                     id="gbTog"
                     class="a"
-                    title="GB: a box between LV's gold lines (LV on), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), later than where LV draws it"
+                    title="GB: a box between LV's gold lines (LV on), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), where LV draws it"
                   >
                     GB
                   </button></span
@@ -8106,7 +8106,9 @@
               /* touches: the candles after the leg not looked at yet
                  (the forming one again each time) */
               let a = 0, b = arr.length;
-              const t0 = Math.max(leg[1], e.up);
+              /* kn: the candle that confirmed the leg's end */
+              const kn = leg[2] == null ? leg[1] : leg[2],
+                t0 = Math.max(kn, e.up);
               while (a < b) {
                 const m = (a + b) >> 1;
                 if (arr[m].t <= t0) a = m + 1;
@@ -8119,12 +8121,12 @@
                 });
                 if (a + 1 < arr.length && arr[a + 1].t < now) e.up = q.t;
               }
-              lvE.push([leg[2] == null ? leg[1] : leg[2], e.px]);
-              const ia = gi(leg[1]);
+              lvE.push([kn, e.px]);
+              const ia = gi(kn);
               e.px.forEach((q, j) => {
                 const tt = e.tc[j] != null && e.tc[j] < now ? e.tc[j] : null;
                 if (tt != null && tt < geo[0].c.t) return;
-                lvS.push([ia < 0 ? x0 : gx(ia),
+                lvS.push([ia < 0 ? x0 : ia + 1 < gN ? gx(ia + 1) : px0,
                   tt == null || tt > geo[gN - 1].c.t ? px0 : gx(gi(tt)), q]);
               });
             });
