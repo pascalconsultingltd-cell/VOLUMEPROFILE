@@ -2032,7 +2032,7 @@
        * day is kept (rkK, idb "n|day", 40 days) and never
        * redone: no repaint, whatever days are loaded.
        */
-      const RK_V = 2,
+      const RK_V = 3,
         rkK = new Map(),
         /* the days not kept yet: day -> { n trades, s0, r } */
         rkLv = new Map(),
@@ -5060,7 +5060,11 @@
             let d = d1, s = null, solid = true;
             if (!ok(d)) return rkM;
             while (!kept(d) && ok(d - DAY)) d -= DAY;
-            if (kept(d)) s = rkK.get(d).end;
+            if (kept(d)) {
+              s = rkK.get(d).end;
+              /* the next day's first 15 min use this day's data */
+              if (!usdtK.has(d) || !aggrT.has(d)) loadUsdt(d), loadAggr(d);
+            }
             else if (d < d1 && !aggrBusy.size && !usdtBusy.size) s = RK0;
             else return rkM;
             for (d += DAY; d <= d1; d += DAY) {
