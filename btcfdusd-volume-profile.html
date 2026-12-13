@@ -2032,9 +2032,65 @@
         RK0 = { hi: 0, lo: 0, pv: null, b: null, sl: -1, got: false,
           ins: false, tch: false, gone: false, mx: 0, mn: 0, S: 0, N: 0,
           L: null };
-      /* rkIn: the kept days are read */
+      /* rkIn: the kept days are read; rkIc: the latest draw's
+         channel (icFor), for rkBack */
       let rkIn = false,
-        showRK = true;
+        showRK = true,
+        rkIc = null;
+      /*
+       * RK history, once, from the console: rkBack(30) works out
+       * the n days before the oldest kept one, oldest first, from
+       * a fresh start (so they may not join the first kept day:
+       * what is drawn stays), each day's trades and USDT seconds
+       * loaded for it and dropped after, a pause between days
+       * (the REST weight is shared with the bots). rkDump() gives
+       * every kept day as rk.js's text: published in the repo,
+       * read at the start by every browser for the days it has
+       * not kept itself.
+       */
+      async function rkBack(n) {
+        const nap = (ms) => new Promise((r) => setTimeout(r, ms)),
+          till = async (f, what) => {
+            for (let i = 0; !f(); i++) {
+              if (i > 150) throw new Error("rkBack: no " + what);
+              await nap(2000);
+            }
+          },
+          D = 864e5, first = Math.min(...rkK.keys()), d0 = first - n * D;
+        /* the vol of a day: 15m and USDT 1m of its 20 days before */
+        while (k15[0].t > d0 - 21 * D && !olderEnd["15m"]) {
+          await older("15m");
+          await nap(1000);
+        }
+        let s = RK0;
+        for (let d = d0; d < first; d += D) {
+          /* the day before too: a day's first 15 min use it */
+          for (const x of [d - D, d]) {
+            await till(() => (usdtK.get(x) || {}).end ||
+              (loadUsdt(x), false), "USDT seconds " + x);
+            await till(() => (aggrT.get(x) || {}).end ||
+              (loadAggr(x), false), "trades " + x);
+          }
+          await till(() => volOfDay(d) > 0 && rkIc, "vol " + d);
+          let r = null;
+          await till(() => (schedule(),
+            (r = rkRun(d, s, aggrT.get(d).tr, rkIc)).fin), "channel " + d);
+          s = r.end;
+          const v = { v: RK_V, out: r.out, end: s };
+          rkK.set(d, v);
+          idb.put("n|" + d, v);
+          aggrT.delete(d - D);
+          usdtK.delete(d - D);
+          console.log("rkBack", new Date(d).toISOString().slice(0, 10),
+            r.out.length, "bricks");
+          await nap(5000);
+        }
+        schedule();
+        return "done";
+      }
+      const rkDump = () => "window.RK = " + JSON.stringify({ v: RK_V,
+        d: Object.fromEntries([...rkK].sort((a, b) => a[0] - b[0])
+          .map(([d, v]) => [d, { out: v.out, end: v.end }])) }) + ";";
       function setShowRK(v) {
         showRK = !!v;
         $("rkTog").className = showRK ? "a" : "";
@@ -4963,6 +5019,7 @@
             }
             return m;
           };
+          rkIc = icFor;
           /* RK: the renko's bricks per day (see rkRun), once per
              draw: the kept days as kept; the others worked out,
              each from the state the day before ended in, from the
@@ -10501,7 +10558,19 @@
       idb.keys().then((ks) => Promise.all((ks || [])
         .filter((k) => k.startsWith("n|")).map((k) => idb.get(k)
           .then((v) => v && v.v === RK_V && rkK.set(+k.slice(2), v)))))
+        /* rk.js: older days' bricks, published (see rkBack); a
+           day kept here wins: what was drawn stays */
+        .then(() => new Promise((ok) => {
+          const s = document.createElement("script");
+          s.onload = s.onerror = ok;
+          s.src = "rk.js?t=" + Date.now();
+          document.head.appendChild(s);
+        }))
         .then(() => {
+          const f = window.RK, lo = dayOf(Date.now()) - 40 * 864e5;
+          if (f && f.v === RK_V)
+            Object.entries(f.d).forEach(([d, v]) => +d >= lo &&
+              !rkK.has(+d) && rkK.set(+d, { v: RK_V, ...v }));
           rkIn = true;
           schedule();
         });
