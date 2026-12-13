@@ -568,7 +568,7 @@
               ><button
                 id="rkTog"
                 class="a"
-                title="RK: renko on the trades, drawn on the PF and on the main chart: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from its start to its end. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), marked by two ticks; half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. A finished day's bricks are kept (40 days) and never change. Under the PF: the size in force and the next one"
+                title="RK: renko on the trades, drawn on the PF and on the main chart: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from the time it is known to the time the next brick is known. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward), marked by two ticks at the exit; half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. A finished day's bricks are kept (40 days) and never change. Under the PF: the size in force and the next one"
               >
                 RK
               </button></span></span
@@ -5014,6 +5014,29 @@
             rkM.N = s.N;
             return rkM;
           };
+          /* every day's bricks in a row, each with the time the
+             next brick is known (q[5]; a day missing after it: its
+             day's end; the last one: none yet). A brick is drawn
+             from the time it is known (q[1]) to that time */
+          const rkAll = () => {
+            const R = rkGet();
+            if (R.all) return R.all;
+            const all = [];
+            let pb = null, pd = 0;
+            [...R.days.keys()].sort((a, b) => a - b).forEach((d) => {
+              if (pb && d - pd > DAY) (pb[5] = pd + DAY), (pb = null);
+              R.days.get(d).forEach((q) => {
+                const r = [...q, Infinity];
+                if (!q[4]) {
+                  if (pb) pb[5] = q[1];
+                  pb = r;
+                }
+                all.push(r);
+              });
+              pd = d;
+            });
+            return (R.all = all);
+          };
           /* Alt+R: prices centred on the previous day's last
              sub POC (the ladder's 0; else the latest POC), 6
              vol steps above and below, once the POCs are in */
@@ -6474,17 +6497,16 @@
               g.stroke();
             });
             /* RK: the renko's bricks (see rkRun), each a box from
-               its start to its end over the columns, red down, green
-               up; the move that set the size: a tick at its extreme
-               and one on the edge at the exit; none after the last
-               column shown */
+               the column where it is known to the one where the next
+               brick is (the last: to the last column), red down,
+               green up; the move that set the size: two ticks where
+               it is known (the exit), at its extreme and on the
+               edge; none after the last column shown */
             const rkR = rkGet(),
               rkE = k1 < items.length ? items[k1].t0 : Infinity,
               rk = !showRK || !pfX.length ? []
-                : pds.flatMap((d) => rkR.days.get(d) || [])
-                  .filter((q) => q[0] < rkE);
-            /* the column trading at t (a move's box starts before
-               the bricks drawn before it) */
+                : rkAll().filter((q) => q[1] < rkE);
+            /* the column trading at t */
             const rx = (t) => {
               let a = 0, b = pfX.length;
               while (a < b) {
@@ -6494,10 +6516,11 @@
               }
               return a ? pfX[a - 1][1] : pa - sl;
             };
-            rk.forEach(([t0, t1, o, c, ev]) => {
-              if (t1 < pfX[0][0]) return;
-              const xa = rx(t0) - sl / 2,
-                xb = Math.max(xa + sl, rx(t1) + sl / 2),
+            rk.forEach(([, t1, o, c, ev, te]) => {
+              if ((ev ? t1 : te) < pfX[0][0]) return;
+              const xa = rx(t1) - sl / 2,
+                xb = Math.max(xa + sl,
+                  rx(te) + (te < rkE ? -sl : sl) / 2),
                 y = Y(Math.max(o, c)), h = Y(Math.min(o, c)) - y;
               g.fillStyle = c > o ? "rgba(8,153,129,.22)"
                 : "rgba(229,57,53,.22)";
@@ -6505,9 +6528,9 @@
               if (ev) {
                 g.lineWidth = 3;
                 g.beginPath();
-                [[rx(t0), o], [rx(t1), c]].forEach(([x, q]) => {
-                  g.moveTo(x - 7, Math.round(Y(q)) + 0.5);
-                  g.lineTo(x + 7, Math.round(Y(q)) + 0.5);
+                [o, c].forEach((q) => {
+                  g.moveTo(rx(t1) - 7, Math.round(Y(q)) + 0.5);
+                  g.lineTo(rx(t1) + 7, Math.round(Y(q)) + 0.5);
                 });
                 g.stroke();
                 g.lineWidth = 1;
@@ -8043,19 +8066,21 @@
               });
             });
             /* RK: the renko's bricks on the candles (see rkRun), as
-               on the PF: a box from its start to its end, the move
-               that set a size two ticks */
+               on the PF: a box from the time it is known to the time
+               the next brick is (the last: to now), the move that set
+               a size two ticks where it is known */
             if (cfg.main && !side && gN && showRK) {
-              const R = rkGet(), ta = geo[0].c.t, tb = geo[gN - 1].c.t,
-                xo = (t) => (t < ta ? x0 : gx(gi(t)));
+              const ta = geo[0].c.t, tb = geo[gN - 1].c.t,
+                te1 = tb + (gN > 1 ? tb - geo[gN - 2].c.t : 0),
+                xo = (t) => (t < ta ? x0 : t >= te1 ? px0 : gx(gi(t)));
               g.save();
               g.beginPath();
               g.rect(x0, top, px0 - x0, bot - top);
               g.clip();
-              for (let d = dayOf(ta); d <= tb; d += DAY)
-                (R.days.get(d) || []).forEach(([t0, t1, o, c, ev]) => {
-                  if (t1 < ta) return;
-                  const xa = xo(t0), xb = Math.max(xa + 2, xo(t1)),
+              rkAll().forEach(([, t1, o, c, ev, t2]) => {
+                  const te = Math.min(t2, NOW());
+                  if ((ev ? t1 : te) < ta || t1 >= te1) return;
+                  const xa = xo(t1), xb = Math.max(xa + 2, xo(te)),
                     y = Y(Math.max(o, c)), h = Y(Math.min(o, c)) - y;
                   g.fillStyle = c > o ? "rgba(8,153,129,.13)"
                     : "rgba(229,57,53,.13)";
@@ -8063,9 +8088,9 @@
                   if (ev) {
                     g.lineWidth = 3;
                     g.beginPath();
-                    [[xa, o], [xo(t1), c]].forEach(([x, q]) => {
-                      g.moveTo(x - 6, Math.round(Y(q)) + 0.5);
-                      g.lineTo(x + 6, Math.round(Y(q)) + 0.5);
+                    [o, c].forEach((q) => {
+                      g.moveTo(xa - 6, Math.round(Y(q)) + 0.5);
+                      g.lineTo(xa + 6, Math.round(Y(q)) + 0.5);
                     });
                     g.stroke();
                     g.lineWidth = 1;
