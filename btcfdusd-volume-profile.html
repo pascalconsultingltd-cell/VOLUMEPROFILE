@@ -703,7 +703,7 @@
                   ><button
                     id="gbTog"
                     class="a"
-                    title="GB: a box between LV's gold lines (LV on), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts from its leg's end, where it is drawn"
+                    title="GB: a box between LV's gold lines (LV on), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), later than where LV draws it"
                   >
                     GB
                   </button></span
@@ -6958,7 +6958,7 @@
             }
             /* legs' times for the crosshair; the open one runs on */
             zLegs = piv.slice(1).map((z, i) =>
-              [piv[i].c.t, i === nP - 2 ? Infinity : z.c.t]);
+              [piv[i].c.t, i === nP - 2 ? Infinity : z.c.t, z.kn]);
             /* pivots off screen: where their candle would be,
                a slot each from the first one shown, so a leg
                keeps its true slope (the clip cuts it) */
@@ -8030,7 +8030,8 @@
                none of its own); off: the hovered leg's, over itself.
                Kept per leg: for good once its periods are all in */
             const lvS = [],
-              /* GB: each leg's [end, lines] */
+              /* GB: each leg's [the candle that confirmed its end,
+               lines] */
               lvE = [],
               gN = geo ? geo.length : 0,
               /* the last drawn candle at or before t, -1: none */
@@ -8118,7 +8119,7 @@
                 });
                 if (a + 1 < arr.length && arr[a + 1].t < now) e.up = q.t;
               }
-              lvE.push([leg[1], e.px]);
+              lvE.push([leg[2] == null ? leg[1] : leg[2], e.px]);
               const ia = gi(leg[1]);
               e.px.forEach((q, j) => {
                 const tt = e.tc[j] != null && e.tc[j] < now ? e.tc[j] : null;
@@ -8171,7 +8172,7 @@
               for (const q of arr) {
                 if (q.t > tb || q.t + cm > now) break;
                 if (!okC(q)) continue;
-                for (; k < lvE.length && lvE[k][0] <= q.t; k++)
+                for (; k < lvE.length && lvE[k][0] < q.t; k++)
                   if (cur != null) lvE[k][1].forEach((p) => {
                     if (p > cur && (hi == null || p < hi))
                       cut(q.t, 0), (hi = p);
@@ -9442,8 +9443,9 @@
             return zfbC.piv.map((o) => ({ ...o }));
           const piv = [],
             /* a twin's pivot on its FDUSD candle, in FDUSD; h: the
-               ZFB height when it was set */
-            pv = (low, p, q) => ({ low, c: q.fd || q, h: ht,
+               ZFB height when it was set; kn: the candle whose
+               close confirmed it (none: the first, the open one) */
+            pv = (low, p, q, kn) => ({ low, c: q.fd || q, h: ht, kn,
               p: q.fd ? (low ? q.fd.l : q.fd.h) : p });
           let dn = null,
             ht = 0,
@@ -9476,7 +9478,7 @@
               seen = true;
               ht = q.h - q.l;
               if (way !== dn) {
-                piv.push(pv(dn, ext, at));
+                piv.push(pv(dn, ext, at, q.t));
                 dn = way;
                 ext = dn ? q.l : q.h;
                 at = q;
@@ -9484,7 +9486,7 @@
             } else if (!seen) ht = volOfDay(dayOf(q.t)) || volN;
             if (!big && !live &&
               (dn ? q.c > ext + ht : q.c < ext - ht)) {
-              piv.push(pv(dn, ext, at));
+              piv.push(pv(dn, ext, at, q.t));
               dn = !dn;
               ext = dn ? q.l : q.h;
               at = q;
