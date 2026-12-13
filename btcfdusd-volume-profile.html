@@ -703,7 +703,7 @@
                   ><button
                     id="gbTog"
                     class="a"
-                    title="GB: a box between LV's gold lines (LV on or off), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), where LV draws it"
+                    title="GB: a box between LV's gold lines (LV on or off), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold from there, green up, red down, and the box runs on until the next box, which starts with that edge as its other side, has its two sides. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), where LV draws it"
                   >
                     GB
                   </button></span
@@ -8164,41 +8164,45 @@
             /* GB: the box between LV's lines, tightening only: a
                line over the last close and under the top becomes
                the top, one under it and over the bottom the bottom;
-               a closed candle beyond an edge breaks it (that edge
-               bold) and the edge is the next box's other side. sg:
-               [from, to, top, bottom, break 1 up / -1 down] */
+               a closed candle beyond an edge breaks it and the edge
+               is the next box's other side; the broken box runs on
+               (that edge bold from the break) until the next box
+               has its two sides. sg: [from, to, top, bottom, break
+               1 up / -1 down, its time] */
             if (showGB && lvE.length) {
               lvE.sort((a, b) => a[0] - b[0]);
               const now = NOW(), ta = geo[0].c.t, tb = geo[gN - 1].c.t,
                 cm = TF === "5m" ? 300000 : 15000, sg = [],
                 xo = (t) => (t < ta ? x0 : t > tb ? px0 : gx(gi(t)));
-              let hi = null, lo = null, tA = 0, k = 0, cur = null;
-              const cut = (t, br) => {
-                if (hi != null && lo != null && t > tA)
-                  sg.push([tA, t, hi, lo, br]);
-                tA = t;
+              /* hi, lo: the box being made; dh, dl: the one drawn */
+              let hi = null, lo = null, dh = null, dl = null, tA = 0,
+                br = 0, tB = 0, k = 0, cur = null;
+              const cut = (t) => {
+                if (dh != null && t > tA) sg.push([tA, t, dh, dl, br, tB]);
               };
               for (const q of arr) {
                 if (q.t > tb || q.t + cm > now) break;
                 if (!okC(q)) continue;
                 for (; k < lvE.length && lvE[k][0] < q.t; k++)
                   if (cur != null) lvE[k][1].forEach((p) => {
-                    if (p > cur && (hi == null || p < hi))
-                      cut(q.t, 0), (hi = p);
-                    else if (p < cur && (lo == null || p > lo))
-                      cut(q.t, 0), (lo = p);
+                    if (p > cur && (hi == null || p < hi)) hi = p;
+                    else if (p < cur && (lo == null || p > lo)) lo = p;
                   });
+                if (hi != null && lo != null && (hi !== dh || lo !== dl || br))
+                  cut(q.t), (dh = hi), (dl = lo), (tA = q.t), (br = 0);
                 cur = q.c;
-                if (hi != null && cur > hi) cut(q.t, 1), (lo = hi), (hi = null);
-                else if (lo != null && cur < lo)
-                  cut(q.t, -1), (hi = lo), (lo = null);
+                const b = hi != null && cur > hi ? 1
+                  : lo != null && cur < lo ? -1 : 0;
+                if (b && dh != null && !br) (br = b), (tB = q.t);
+                if (b > 0) (lo = hi), (hi = null);
+                else if (b < 0) (hi = lo), (lo = null);
               }
-              cut(Infinity, 0);
+              cut(Infinity);
               g.save();
               g.beginPath();
               g.rect(x0, top, px0 - x0, bot - top);
               g.clip();
-              sg.forEach(([a, b, h, l, br]) => {
+              sg.forEach(([a, b, h, l, br, tB]) => {
                 if (b < ta) return;
                 const xa = xo(a), xb = Math.max(xa + 2, xo(b)),
                   yh = Math.round(Y(h)) + 0.5, yl = Math.round(Y(l)) + 0.5;
@@ -8211,7 +8215,7 @@
                 g.strokeStyle = br > 0 ? "#089981" : "#e53935";
                 g.lineWidth = 4;
                 g.beginPath();
-                g.moveTo(xa, br > 0 ? yh : yl);
+                g.moveTo(xo(tB), br > 0 ? yh : yl);
                 g.lineTo(xb, br > 0 ? yh : yl);
                 g.stroke();
               });
