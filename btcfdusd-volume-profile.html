@@ -699,6 +699,13 @@
                     title="LV: each finished zigzag leg's own vipocs, gold lines from the next leg's start (once known) until the price touches them (off: the hovered leg's only, over itself)"
                   >
                     LV
+                  </button
+                  ><button
+                    id="gbTog"
+                    class="a"
+                    title="GB: a box between LV's gold lines (LV on), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold, green up, red down, and the next box starts with it as its other side. A line counts from its leg's end, where it is drawn"
+                  >
+                    GB
                   </button></span
                 ></span
               ></span
@@ -3238,7 +3245,9 @@
            with them the bells' trend as a strip (see trendOf) */
         showT = true,
         /* LV: every leg's vipocs drawn, not the hovered leg's only */
-        showLV = true;
+        showLV = true,
+        /* GB: the box between LV's lines (see the draw) */
+        showGB = true;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
            (green), 2 lowest of its low line (red), 2 highest of
@@ -3264,6 +3273,11 @@
       function setShowLV(v) {
         showLV = !!v;
         $("lvTog").className = showLV ? "a" : "";
+        schedule();
+      }
+      function setShowGB(v) {
+        showGB = !!v;
+        $("gbTog").className = showGB ? "a" : "";
         schedule();
       }
       function setShowIO(v) {
@@ -8012,6 +8026,8 @@
                none of its own); off: the hovered leg's, over itself.
                Kept per leg: for good once its periods are all in */
             const lvS = [],
+              /* GB: each leg's [end, lines] */
+              lvE = [],
               gN = geo ? geo.length : 0,
               /* the last drawn candle at or before t, -1: none */
               gi = (t) => {
@@ -8098,6 +8114,7 @@
                 });
                 if (a + 1 < arr.length && arr[a + 1].t < now) e.up = q.t;
               }
+              lvE.push([leg[1], e.px]);
               const ia = gi(leg[1]);
               e.px.forEach((q, j) => {
                 const tt = e.tc[j] != null && e.tc[j] < now ? e.tc[j] : null;
@@ -8128,6 +8145,62 @@
                   g.fillRect(xa, y, xb - xa, h);
                   g.strokeRect(xa, y, xb - xa, h);
                 });
+              g.restore();
+            }
+            /* GB: the box between LV's lines, tightening only: a
+               line over the last close and under the top becomes
+               the top, one under it and over the bottom the bottom;
+               a closed candle beyond an edge breaks it (that edge
+               bold) and the edge is the next box's other side. sg:
+               [from, to, top, bottom, break 1 up / -1 down] */
+            if (showGB && lvE.length) {
+              lvE.sort((a, b) => a[0] - b[0]);
+              const now = NOW(), ta = geo[0].c.t, tb = geo[gN - 1].c.t,
+                cm = TF === "5m" ? 300000 : 15000, sg = [],
+                xo = (t) => (t < ta ? x0 : t > tb ? px0 : gx(gi(t)));
+              let hi = null, lo = null, tA = 0, k = 0, cur = null;
+              const cut = (t, br) => {
+                if (hi != null && lo != null && t > tA)
+                  sg.push([tA, t, hi, lo, br]);
+                tA = t;
+              };
+              for (const q of arr) {
+                if (q.t > tb || q.t + cm > now) break;
+                if (!okC(q)) continue;
+                for (; k < lvE.length && lvE[k][0] <= q.t; k++)
+                  if (cur != null) lvE[k][1].forEach((p) => {
+                    if (p > cur && (hi == null || p < hi))
+                      cut(q.t, 0), (hi = p);
+                    else if (p < cur && (lo == null || p > lo))
+                      cut(q.t, 0), (lo = p);
+                  });
+                cur = q.c;
+                if (hi != null && cur > hi) cut(q.t, 1), (lo = hi), (hi = null);
+                else if (lo != null && cur < lo)
+                  cut(q.t, -1), (hi = lo), (lo = null);
+              }
+              cut(Infinity, 0);
+              g.save();
+              g.beginPath();
+              g.rect(x0, top, px0 - x0, bot - top);
+              g.clip();
+              sg.forEach(([a, b, h, l, br]) => {
+                if (b < ta) return;
+                const xa = xo(a), xb = Math.max(xa + 2, xo(b)),
+                  yh = Math.round(Y(h)) + 0.5, yl = Math.round(Y(l)) + 0.5;
+                g.fillStyle = "rgba(255,190,0,.08)";
+                g.strokeStyle = "rgba(255,190,0,.9)";
+                g.lineWidth = 1;
+                g.fillRect(xa, yh, xb - xa, yl - yh);
+                g.strokeRect(xa, yh, xb - xa, yl - yh);
+                if (!br) return;
+                g.strokeStyle = br > 0 ? "#089981" : "#e53935";
+                g.lineWidth = 4;
+                g.beginPath();
+                g.moveTo(xa, br > 0 ? yh : yl);
+                g.lineTo(xb, br > 0 ? yh : yl);
+                g.stroke();
+              });
               g.restore();
             }
             if (lvS.length) {
@@ -9895,7 +9968,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 65;
+      const DEFAULTS_VER = 66;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -9936,6 +10009,7 @@
           showIP,
           showT,
           showLV,
+          showGB,
           showRK,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
@@ -10033,6 +10107,8 @@
           setShowT(st.showT);
         if (st.dv >= 64 && typeof st.showLV === "boolean")
           setShowLV(st.showLV);
+        if (st.dv >= 66 && typeof st.showGB === "boolean")
+          setShowGB(st.showGB);
         if (st.dv >= 65 && typeof st.showRK === "boolean")
           setShowRK(st.showRK);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
@@ -10331,6 +10407,7 @@
       $("ipTog").onclick = () => setShowIP(!showIP);
       $("tTog").onclick = () => setShowT(!showT);
       $("lvTog").onclick = () => setShowLV(!showLV);
+      $("gbTog").onclick = () => setShowGB(!showGB);
       $("rkTog").onclick = () => setShowRK(!showRK);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
