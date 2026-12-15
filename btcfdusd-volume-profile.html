@@ -578,6 +578,13 @@
                 title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest wick of that brick's start points so far, so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
               >
                 RJ
+              </button
+              ><button
+                id="rtTog"
+                class="a"
+                title="RT: the trades on RJ's points, on the main chart (needs RK). One trade at a time, 3 at most on a brick. A point with no trade open is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Out at its stop, at its target, or at the close of the candle after which a brick the other way is known. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
+              >
+                RT
               </button></span></span
         ></span>
         <span class="grp" title="Main chart"
@@ -2051,6 +2058,7 @@
       let rkIn = false,
         showRK = true,
         showRJ = true,
+        showRT = true,
         rjC = null,
         rkIc = null;
       /*
@@ -2110,6 +2118,11 @@
       function setShowRK(v) {
         showRK = !!v;
         $("rkTog").className = showRK ? "a" : "";
+        schedule();
+      }
+      function setShowRT(v) {
+        showRT = !!v;
+        $("rtTog").className = showRT ? "a" : "";
         schedule();
       }
       function setShowRJ(v) {
@@ -8187,7 +8200,7 @@
                  (a start point: the brick's end; an end point: one
                  size past it). b5: closed 5m candles [t, high, low, close,
                  open] */
-              if (showRJ) {
+              if (showRJ || showRT) {
                 const now = NOW(), al = rkAll(), M = 300000,
                   key = [arr.length, arr.length ? arr[arr.length - 1].t : 0,
                     al.length, TF, Math.floor(now / M)].join("|");
@@ -8221,16 +8234,51 @@
                             : (b[3] - mid) * s > 0 ? mid : o,
                           t3 = b[3] + 3 * (b[3] - st), ed = e ? c + s * z : c;
                         pts.push([b[0] + M, b[3], st, (ed - b[3]) * s <= 0 ? t3
-                          : s > 0 ? Math.max(ed, t3) : Math.min(ed, t3)]);
+                          : s > 0 ? Math.max(ed, t3) : Math.min(ed, t3), s, t1, t2]);
                       }
                     }
                   });
-                  rjC = { k: key, pts };
+                  /* RT: the trades on the points, one at a time, 3 at
+                     most on a brick. A point with no trade open is
+                     the pending order (limit at its close) until the
+                     next point or the next brick; a candle through it
+                     fills it. Out on a candle through the stop or the
+                     target, or at the close once a brick the other
+                     way is known. tr: [entry time, entry, exit time,
+                     exit, R, open] */
+                  const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 };
+                  let pos = null, ft = 0, ord = null, k = 0, j = 0;
+                  for (const b of b5) {
+                    const t = b[0];
+                    for (; k < pts.length && pts[k][0] <= t; k++)
+                      if (!pos && (cnt.get(pts[k][5]) || 0) < 3) ord = pts[k];
+                    if (ord && t >= ord[6]) ord = null;
+                    let nw = false;
+                    if (!pos && ord && (ord[4] > 0 ? b[2] < ord[1] : b[1] > ord[1])) {
+                      (pos = ord), (ft = t), (ord = null), (nw = true);
+                      cnt.set(pos[5], (cnt.get(pos[5]) || 0) + 1);
+                    }
+                    for (; j < al.length && al[j][1] <= t + M; j++)
+                      lt[al[j][3] > al[j][2] ? 1 : -1] = al[j][1];
+                    if (!pos) continue;
+                    const sd = pos[4],
+                      x = (sd > 0 ? b[2] < pos[2] : b[1] > pos[2]) ? pos[2]
+                        : !nw && (sd > 0 ? b[1] > pos[3] : b[2] < pos[3]) ? pos[3]
+                        : lt[-sd] > ft ? b[3] : null;
+                    if (x == null) continue;
+                    tr.push([ft, pos[1], t, x, ((x - pos[1]) * sd) / Math.abs(pos[1] - pos[2]), 0]);
+                    pos = null;
+                  }
+                  if (pos && b5.length) {
+                    const b = b5[b5.length - 1];
+                    tr.push([ft, pos[1], b[0], b[3], ((b[3] - pos[1]) * pos[4]) / Math.abs(pos[1] - pos[2]), 1]);
+                  }
+                  rjC = { k: key, pts, tr };
                 }
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
                 g.lineWidth = 1;
-                rjC.pts.forEach(([t, p, st, tg]) => {
+                if (showRJ) rjC.pts.forEach(([t, p, st, tg]) => {
                   if (t < ta || t > te1) return;
                   const x = t >= te1 ? px0 : gx(gi(t));
                   g.lineWidth = 2;
@@ -8249,6 +8297,24 @@
                   g.fill();
                   g.stroke();
                 });
+                if (showRT) {
+                  g.lineWidth = 2;
+                  g.font = "11px ui-monospace,Menlo,monospace";
+                  g.textBaseline = "middle";
+                  g.textAlign = "left";
+                  g.setLineDash([5, 3]);
+                  rjC.tr.forEach(([t0, p0, t1, p1, r, op]) => {
+                    if (t1 < ta || t0 > te1) return;
+                    const x0 = gx(gi(Math.max(t0, ta))), x1 = gx(gi(Math.min(t1, te1)));
+                    g.strokeStyle = g.fillStyle = op ? "#787b86" : r > 0 ? "#089981" : "#e53935";
+                    g.beginPath();
+                    g.moveTo(x0, Y(p0));
+                    g.lineTo(x1, Y(p1));
+                    g.stroke();
+                    g.fillText((r > 0 ? "+" : "") + r.toFixed(1), x1 + 5, Y(p1));
+                  });
+                  g.setLineDash([]);
+                }
               }
               g.restore();
             }
@@ -10078,7 +10144,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 67;
+      const DEFAULTS_VER = 68;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10122,6 +10188,7 @@
           showGB,
           showRK,
           showRJ,
+          showRT,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -10224,6 +10291,8 @@
           setShowRK(st.showRK);
         if (st.dv >= 67 && typeof st.showRJ === "boolean")
           setShowRJ(st.showRJ);
+        if (st.dv >= 68 && typeof st.showRT === "boolean")
+          setShowRT(st.showRT);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -10523,6 +10592,7 @@
       $("gbTog").onclick = () => setShowGB(!showGB);
       $("rkTog").onclick = () => setShowRK(!showRK);
       $("rjTog").onclick = () => setShowRJ(!showRJ);
+      $("rtTog").onclick = () => setShowRT(!showRT);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
