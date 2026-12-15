@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK, and LV for the lines). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Both ways: over a line (a long) and under a line (a short). Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK, and LV for the lines). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Both ways: over a line (a long) and under a line (a short). Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -8268,6 +8268,7 @@
                      target, or at the close once a brick the other
                      way is known. tr: [entry time, entry, exit time,
                      exit, R, open] */
+                  const sim = (pts) => {
                   const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 }, op = [],
                     has = (p) => op.some((q) => q[0][5] === p[5]),
                     row = (q, t, x, o) => {
@@ -8302,31 +8303,36 @@
                   }
                   if (b5.length) op.forEach((q) =>
                     row(q, b5[b5.length - 1][0], b5[b5.length - 1][3], 1));
+                  return tr;
+                  };
+                  const tr = sim(pts);
                   /* RL: rejections on the vipoc lines (lvE), a line
                      counting for 24 h from the candle after its leg
                      is confirmed: a candle that opens on one side of
                      a line, trades to it and closes back on that
                      side. lp: [time, close, stop: 0.05 brick size
-                     behind the wick] */
+                     behind the wick, target: 3 R, side, its brick,
+                     the brick's end]; their trades as RT's: ltr */
                   const lp = [], lv = lvE.slice().sort((x, y) => x[0] - y[0]);
                   let la = 0, lb = 0, bi = 0;
                   for (const b of b5) {
                     const t = b[0];
                     while (lb < lv.length && lv[lb][0] <= t) lb++;
                     while (la < lb && lv[la][0] < t - 86400000) la++;
-                    if (la === lb) continue;
+                    if (la === lb || !al.length) continue;
                     while (bi + 1 < al.length && al[bi + 1][1] <= t) bi++;
-                    const z = al.length ? Math.abs(al[bi][3] - al[bi][2]) : 0;
+                    const z = Math.abs(al[bi][3] - al[bi][2]);
                     for (const d of [1, -1]) {
                       const w = d > 0 ? b[2] : b[1];
                       let hit = false;
                       for (let i = la; i < lb && !hit; i++)
                         hit = lv[i][1].some((p) => (b[4] - p) * d > 0 &&
                           (b[3] - p) * d > 0 && (w - p) * d <= 0);
-                      if (hit) lp.push([t + M, b[3], w - d * 0.05 * z]);
+                      if (hit && z) lp.push([t + M, b[3], w - d * 0.05 * z,
+                        b[3] + 3 * (b[3] - w + d * 0.05 * z), d, al[bi][1], al[bi][5]]);
                     }
                   }
-                  rjC = { k: key, pts, tr, lp };
+                  rjC = { k: key, pts, tr, lp, ltr: sim(lp) };
                 }
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
@@ -8356,7 +8362,7 @@
                   g.textBaseline = "middle";
                   g.textAlign = "left";
                   g.setLineDash([5, 3]);
-                  rjC.tr.forEach(([t0, p0, t1, p1, r, op]) => {
+                  (showRL ? rjC.tr.concat(rjC.ltr) : rjC.tr).forEach(([t0, p0, t1, p1, r, op]) => {
                     if (t1 < ta || t0 > te1) return;
                     const x0 = gx(gi(Math.max(t0, ta))), x1 = gx(gi(Math.min(t1, te1)));
                     g.strokeStyle = g.fillStyle = op ? "#787b86" : r > 0 ? "#089981" : "#e53935";
