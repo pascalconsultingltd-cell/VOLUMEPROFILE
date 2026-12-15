@@ -582,7 +582,7 @@
               ><button
                 id="rtTog"
                 class="a"
-                title="RT: the trades on RJ's points (while RJ is on) and on RL's points (while RL is on), on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
+                title="RT: the trades on RJ's points (while RJ is on) and on RL's points (while RL is on), on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick, and none after a winning one on that brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
               >
                 RT
               </button
@@ -8270,10 +8270,12 @@
                      exit, R, open] */
                   const sim = (pts) => {
                   const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 }, op = [],
-                    has = (p) => op.some((q) => q[0][5] === p[5]),
+                    won = new Set(),  // bricks with a winning trade: no more trades on them
+                    has = (p) => won.has(p[5]) || op.some((q) => q[0][5] === p[5]),
                     row = (q, t, x, o) => {
                       const r = ((x - q[0][1]) * q[0][4]) / Math.abs(q[0][1] - q[0][2]);
                       tr.push([q[1], q[0][1], t, x, q[2] ? 1.5 + r / 2 : r, o]);
+                      if (!o && (q[2] ? 1.5 + r / 2 : r) > 0) won.add(q[0][5]);
                     };
                   let ord = null, k = 0, j = 0;
                   for (const b of b5) {
