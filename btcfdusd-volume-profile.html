@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's wick. So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8177,7 +8177,7 @@
                  level; a closed 5m candle that opens beyond it on the
                  brick's side, trades back to it and closes beyond it
                  again is a rejection the brick's way: a red point at
-                 its wick. So is one that trades past the brick's
+                 its close, at the time it closes. So is one that trades past the brick's
                  start and closes back inside. b5: closed 5m candles [t, high, low, close,
                  open] */
               if (showRJ) {
@@ -8204,7 +8204,7 @@
                       if (((b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
                         (s > 0 ? b[2] <= c : b[1] >= c)) ||
                         ((b[3] - o) * s > 0 && (s > 0 ? b[2] < o : b[1] > o)))
-                        pts.push([b[0], s > 0 ? b[2] : b[1], s]);
+                        pts.push([b[0] + M, b[3]]);
                     }
                   });
                   rjC = { k: key, pts };
@@ -8212,11 +8212,10 @@
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
                 g.lineWidth = 1;
-                rjC.pts.forEach(([t, p, s]) => {
-                  const tc = TF === "5m" ? t : t + M - 15000;
-                  if (tc < ta || tc >= te1) return;
+                rjC.pts.forEach(([t, p]) => {
+                  if (t < ta || t > te1) return;
                   g.beginPath();
-                  g.arc(gx(gi(tc)), Y(p) + s * 7, 3, 0, 6.2832);
+                  g.arc(t >= te1 ? px0 : gx(gi(t)), Y(p), 3, 0, 6.2832);
                   g.fill();
                   g.stroke();
                 });
