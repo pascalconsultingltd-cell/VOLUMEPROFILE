@@ -6958,6 +6958,8 @@
             g.font = "bold 11px ui-monospace,Menlo,monospace";
             g.textAlign = "left";
             g.textBaseline = "top";
+            /* the newest bell in blue */
+            const dL = Math.max(...vpBx.keys());
             vpBx.forEach((bs, dS) => {
               const T = bs.map((e) => dS + (e[0] + 0.5) * TPO_MS);
               bs.forEach(([, px, mv, sd, sg], i) => {
@@ -6971,8 +6973,8 @@
                   yT = Math.round(Y(px + 1.036 * sg)) + 0.5,
                   yB = Math.round(Y(px - 1.036 * sg)) + 0.5;
                 if (xb <= xa) return;
-                g.strokeStyle = g.fillStyle = mv > 0 ? "#089981"
-                  : mv < 0 ? "#000" : "#8a94a3";
+                g.strokeStyle = g.fillStyle = dS === dL && i === bs.length - 1
+                  ? "#2962ff" : mv > 0 ? "#089981" : mv < 0 ? "#000" : "#8a94a3";
                 g.globalAlpha = 0.65;
                 g.setLineDash(sd < 0 ? [5, 4] : []);
                 g.lineWidth = 1.5;
