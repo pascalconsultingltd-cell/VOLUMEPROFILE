@@ -5716,9 +5716,7 @@
             (dc.ps || []).forEach((Q) =>
               rk.push([ag(Q), cx0 - 2 - F(wx(dc, Q)) / 2, Q.px, 0,
                 Q, -1]));
-            /* by first visit (the first 30m period that traded in its
-               value area, +- 1.036 sigma; then age); each one's move
-               vs the one before (1: the
+            /* by age; each one's move vs the one before (1: the
                day before's last bell, drawn here or as kept at its
                day's end (blDay), else its last vipoc): its
                number's colour and, for a P, its BF lead side */
@@ -5726,15 +5724,7 @@
             let q0 = rkEnd.has(pd) ? rkEnd.get(pd)
               : blP.length ? blP[blP.length - 1]
               : vipocs(dayProf(pd)).pop();
-            const fvS = vf / 1.2816 * 1.036,
-              fv = new Map(rk.map((e) => {
-                let m = 99;
-                for (let r = Math.floor((e[2] - fvS) / P.step);
-                  r <= Math.floor((e[2] + fvS) / P.step); r++)
-                  (P.rows.get(r) || []).forEach((i) => { if (i < m) m = i; });
-                return [e, m];
-              }));
-            rk.sort((a, b) => fv.get(a) - fv.get(b) || a[0] - b[0]).forEach((e) => {
+            rk.sort((a, b) => a[0] - b[0]).forEach((e) => {
               e[3] = q0 == null ? 0 : e[2] >= q0 ? 1 : -1;
               q0 = e[2];
             });
