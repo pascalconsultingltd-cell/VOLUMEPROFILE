@@ -559,6 +559,13 @@
                 BX
               </button
               ><button
+                id="b2Tog"
+                class="a"
+                title="B2 (bell v2): BX's boxes numbered and coloured by birth, the 30m close where the live bells first show each one (as TS: a bell within half a vol of one already born is that one), green over the bell born before it, black under; the VP keeps its numbers by age"
+              >
+                B2
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -3124,8 +3131,41 @@
       /* BX: the VP's numbered bells as boxes on the main chart; vpBx:
          day -> its bells by age, [age, price, move, side, sigma]
          (from the VP's draw) */
-      let showBX = true;
+      let showBX = true,
+        /* B2: BX by birth (bell v2) */
+        showB2 = true;
       const vpBx = new Map();
+      function setShowB2(v) {
+        showB2 = !!v;
+        $("b2Tog").className = showB2 ? "a" : "";
+        schedule();
+      }
+      /* bell v2: each of a day's bells (bs, by age) -> [birth rank,
+         move vs the bell born before it]; births from the live
+         bells at each 30m close (blDay), as TS; null: no states */
+      function bellV2(dS, bs) {
+        const bl = blDay(dS), vf = volOfDay(dS), reg = [];
+        if (!(vf > 0) || bl[1] === undefined) return null;
+        for (let i = 1; i <= 48 && bl[i] !== undefined; i++)
+          for (let j = bl[i].length - 1; j >= 0; j--) {
+            const m = reg.find((x) => Math.abs(x.px - bl[i][j]) < 0.5 * vf);
+            if (m) m.px = bl[i][j];
+            else reg.push({ px: bl[i][j], born: i });
+          }
+        const bo = bs.map((e, k) => {
+            const r = reg.reduce((a, x) => !a || Math.abs(x.px - e[1]) <
+              Math.abs(a.px - e[1]) ? x : a, null);
+            return [r && Math.abs(r.px - e[1]) < 0.5 * vf ? r.born : 99, k];
+          }).sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+          out = [];
+        let q0 = (blDay(dS - 864e5)[48] || []).slice(-1)[0];
+        bo.forEach(([, k], n) => {
+          const px = bs[k][1];
+          out[k] = [n + 1, q0 == null ? 0 : px >= q0 ? 1 : -1];
+          q0 = px;
+        });
+        return out;
+      }
       function setShowBX(v) {
         showBX = !!v;
         $("bxTog").className = showBX ? "a" : "";
@@ -6975,7 +7015,9 @@
             g.textAlign = "left";
             g.textBaseline = "top";
             vpBx.forEach((bs, dS) => {
-              bs.forEach(([, px, mv, sd, sg, ru], i) => ru.forEach(([i0, i1]) => {
+              const v2 = showB2 && bellV2(dS, bs);
+              bs.forEach(([, px, mv0, sd, sg, ru], i0_) => ru.forEach(([i0, i1]) => {
+                const i = v2 ? v2[i0_][0] - 1 : i0_, mv = v2 ? v2[i0_][1] : mv0;
                 const xa = xAt(dS + i0 * TPO_MS),
                   xb = xAt(Math.min(dS + (i1 + 1) * TPO_MS, NOW())),
                   /* a bell is a normal curve: its POC is its price,
@@ -10393,7 +10435,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 71;
+      const DEFAULTS_VER = 72;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10425,6 +10467,7 @@
           vpTL,
           showPB,
           showBX,
+          showB2,
           showBZ,
           showOI,
           showTO,
@@ -10553,6 +10596,8 @@
           setShowRL(st.showRL);
         if (st.dv >= 70 && typeof st.showSW === "boolean")
           setShowSW(st.showSW);
+        if (st.dv >= 72 && typeof st.showB2 === "boolean")
+          setShowB2(st.showB2);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -10857,6 +10902,7 @@
       $("rtTog").onclick = () => setShowRT(!showRT);
       $("rlTog").onclick = () => setShowRL(!showRL);
       $("swTog").onclick = () => setShowSW(!showSW);
+      $("b2Tog").onclick = () => setShowB2(!showB2);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
