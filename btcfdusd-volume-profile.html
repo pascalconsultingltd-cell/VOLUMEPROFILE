@@ -554,7 +554,7 @@
               ><button
                 id="bxTog"
                 class="a"
-                title="Bell boxes: the VP's numbered bells on the chart, side by side through their day: the first from the day's start, each to half way to the next one's time, the last to the day's end; its price - 1.96 sigma to + 1.96 sigma (D Bells dashed)"
+                title="Bell boxes: the VP's numbered bells on the chart, side by side through their day: the first from the day's start, each to half way to the next one's time, the last to the day's end; a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells' POC dashed"
               >
                 BX
               </button
@@ -567,7 +567,7 @@
               </button
               ><button
                 id="rkTog"
-                class="a"
+                class=""
                 title="RK: renko on the trades, drawn on the PF and on the main chart: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from the time it is known to the time the next brick is known. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward); half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. A finished day's bricks are kept (40 days) and never change. Under the PF: the size in force and the next one"
               >
                 RK
@@ -581,21 +581,21 @@
               </button
               ><button
                 id="rtTog"
-                class="a"
+                class=""
                 title="RT: the trades on RJ's points (while RJ is on) and on RL's points (while RL is on), on the main chart (RK can be off). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick, and none after a winning one on that brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. A box from the entry to the exit, in time and price: blue won, orange lost, grey still open or out flat at the entry price; its bold side is the entry price, and the result in R (1 R = entry to stop) is written at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
               >
                 RT
               </button
               ><button
                 id="rlTog"
-                class="a"
+                class=""
                 title="RL: rejections on the vipoc lines, on the main chart, as orange points (the bricks are RK's and the lines LV's; both can be off). No point on a brick once 2 of its candles have closed past its start. Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, half out at 3 R and the rest at the farther of 3 R and the opposite edge (the brick's end, or one brick size past it for an entry beyond the end), or all out at the stop or when a brick against the trade is known. No order when the risk (entry to stop) is over 0.8% of the price (8 taker fees). Once a candle has traded +1 R and a later one trades back through the entry, a maker limit rests at the entry price and the next candle through it takes the trade out flat; the first stop stays."
               >
                 RL
               </button
               ><button
                 id="swTog"
-                class="a"
+                class=""
                 title="SW: swing orders, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, each 2-candle swing against it (in a red brick a closed 5m candle whose high is above the highs of the 2 candles on each side; lows in a green brick) lying in the 40% of the brick nearest its end is a point: a maker limit at the swing's price (a sell in a red brick), placed once the 2nd candle after it has closed, waiting until the next point or the brick's end; filled when the price trades through it. Each brick has 3 stop levels: its start, 0.4 and 0.8 of a brick beyond its start, each + 0.05 brick size. A trade's stop is the nearest unused level behind its entry, farther than the brick's last one, so 3 trades at most. Target: all out one brick past the brick's end (maker); out when a brick the other way is known; one open trade a brick, none after a win on it. Trades drawn by RT. Fitted to 9 Nov - 9 Dec 2026 (+13.3); it lost on Aug, Sep and Oct 2026."
               >
                 SW
@@ -655,10 +655,10 @@
                   </button>
                   <button
                     id="sscTog"
-                    class="a"
+                    class=""
                     title="A (automate, the a command): each leg's (fixed, open, retrace) worst drawdowns toward the mid, 1 to 5 levels (click: up, right click: down)"
                   >
-                    A1
+                    A
                   </button></span
                 ></span
               ><span class="ttl"
@@ -680,14 +680,14 @@
                   </button>
                   <button
                     id="toTog"
-                    class="a"
+                    class=""
                     title="Taker OI: over the 24h to each candle, the share (%) of the open interest moved on 5m bars where takers bought; over 50 = buy aggressor, under 50 = sell aggressor"
                   >
                     TO
                   </button>
                   <button
                     id="tzTog"
-                    class="a"
+                    class=""
                     title="TO zones: on the main chart, the range of each 5m bar whose TO ended between 49 and 51 (takers balanced), a band from the bar until the price comes back to it"
                   >
                     TZ
@@ -696,14 +696,14 @@
                 ><span class="box"
                   ><button
                     id="iTog"
-                    class="a"
+                    class=""
                     title="i: an indicator per 5m candle, under the chart (from i.js)"
                   >
                     I
                   </button>
                   <button
                     id="ioTog"
-                    class="a"
+                    class=""
                     title="O: circles in place of the line, on the 5m close where a signal starts. Green: the close goes over the line; purple: the price over the bell before the latest by more than the day's vol (plain: the close over the line too)"
                   >
                     O
@@ -716,21 +716,21 @@
                   </button>
                   <button
                     id="tTog"
-                    class="a"
+                    class=""
                     title="T: marks from t.js. A green box from each entry to its target and a red one to its stop, from the time of the entry to the time of the exit. Strip along the bottom: the bells' trend, live (the majority of the last 40 bells born: green up, black down)"
                   >
                     T
                   </button>
                   <button
                     id="lvTog"
-                    class="a"
+                    class=""
                     title="LV: each finished zigzag leg's own vipocs, gold lines from the candle after the one that confirmed the leg's end (no repaint) until a later candle touches them (off: the hovered leg's only, over itself)"
                   >
                     LV
                   </button
                   ><button
                     id="gbTog"
-                    class="a"
+                    class=""
                     title="GB: a box between LV's gold lines (LV on or off), tightening only: a new line over the price and under the box's top becomes the top (lower high), one under the price and over its bottom becomes the bottom (higher low). A closed candle beyond an edge breaks it: that edge bold from there, green up, red down, and the box runs on until the next box, which starts with that edge as its other side, has its two sides. A line counts once its leg's end is confirmed (the candle after the one that turned the zigzag), where LV draws it"
                   >
                     GB
@@ -2070,11 +2070,11 @@
       /* rkIn: the kept days are read; rkIc: the latest draw's
          channel (icFor), for rkBack */
       let rkIn = false,
-        showRK = true,
+        showRK = false,
         showRJ = false,
-        showRT = true,
-        showRL = true,
-        showSW = true,
+        showRT = false,
+        showRL = false,
+        showSW = false,
         rjC = null,
         rkIc = null;
       /*
@@ -2777,7 +2777,7 @@
           Object.keys(alerts).length ? "a" : "");
       document.getElementById("alClr").onclick = alClear;
       /* arrow next to the price: hide / show the toggles,
-         shown unless saved folded */
+         folded unless saved shown */
       {
         const b = document.getElementById("ctlTog"),
           set = (h) => {
@@ -2787,7 +2787,7 @@
               charts.forEach((c) => c.size()),
             );
           };
-        set(false);
+        set(true);
         b.onclick = () =>
           set(!document.body.classList.contains("noctl"));
       }
@@ -2953,8 +2953,8 @@
       /* OI / TD: futures open interest and taker delta panes */
       let showOI = false,
         showTD = false,
-        showTO = true,
-        showTZ = true,
+        showTO = false,
+        showTZ = false,
         toSig = "",
         subLeft = -1,
         subAx = -1;
@@ -3107,7 +3107,7 @@
         schedule();
       }
       /* SSC (button A): the simple scalp's levels drawn (see sscTree) */
-      let sscDepth = 1;
+      let sscDepth = 0;
       function setSscDepth(v) {
         sscDepth = Math.max(0, Math.min(5, v | 0));
         $("sscTog").className = sscDepth ? "a" : "";
@@ -3290,17 +3290,17 @@
       /* O: a circle on the closes where the line's signals start, in
          place of the line */
       /* PK: the days' peaks over their candle (off by default) */
-      let showI = true,
-        showIO = true,
+      let showI = false,
+        showIO = false,
         showIP = false,
         /* T: marks from t.js: window.T = [[in ms, side, entry, stop,
            target, out ms, exit, label], ...]; absent = none;
            with them the bells' trend as a strip (see trendOf) */
-        showT = true,
+        showT = false,
         /* LV: every leg's vipocs drawn, not the hovered leg's only */
-        showLV = true,
+        showLV = false,
         /* GB: the box between LV's lines (see the draw) */
-        showGB = true;
+        showGB = false;
       const indM = new Map(),
         /* bar ms -> colours: a day's 2 highest peaks of the value
            (green), 2 lowest of its low line (red), 2 highest of
@@ -6939,8 +6939,8 @@
              and D's by age) as boxes side by side: the first from the
              day's start, each to half way between its time and the
              next one's, the last to the day's end (today: now); its
-             price - 1.96 sigma to + 1.96 sigma, in its number's
-             colour with its number, a D's dashed. A past day's are
+             POC (its price) and value area (+- 1.036 sigma) lines,
+             in its number's colour with its number, a D's POC dashed. A past day's are
              fixed, today's follow the VP */
           if (cfg.main && showBX && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
@@ -6963,14 +6963,29 @@
                 const xa = xAt(i ? (T[i - 1] + T[i]) / 2 : dS),
                   xb = xAt(i + 1 < bs.length ? (T[i] + T[i + 1]) / 2
                     : Math.min(dS + DAY, NOW())),
-                  yT = Y(px + 1.96 * sg),
-                  yB = Y(px - 1.96 * sg);
+                  /* a bell is a normal curve: its POC is its price,
+                     its value area (70% of its volume) +- 1.036 sigma */
+                  yP = Math.round(Y(px)) + 0.5,
+                  yT = Math.round(Y(px + 1.036 * sg)) + 0.5,
+                  yB = Math.round(Y(px - 1.036 * sg)) + 0.5;
                 if (xb <= xa) return;
                 g.strokeStyle = g.fillStyle = mv > 0 ? "#089981"
                   : mv < 0 ? "#000" : "#8a94a3";
                 g.globalAlpha = 0.65;
                 g.setLineDash(sd < 0 ? [5, 4] : []);
-                g.strokeRect(xa, yT, xb - xa, yB - yT);
+                g.lineWidth = 2;
+                g.beginPath();
+                g.moveTo(xa, yP);
+                g.lineTo(xb, yP);
+                g.stroke();
+                g.lineWidth = 1;
+                g.setLineDash([2, 3]);
+                g.beginPath();
+                g.moveTo(xa, yT);
+                g.lineTo(xb, yT);
+                g.moveTo(xa, yB);
+                g.lineTo(xb, yB);
+                g.stroke();
                 g.fillText(i + 1, xa + 4, yT + 3);
               });
             });
@@ -10360,7 +10375,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 70;
+      const DEFAULTS_VER = 71;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10446,6 +10461,11 @@
         /* version 32: the defaults are the user's set, older
            saved toggles are dropped */
         if (!(st.dv >= 32)) return schedule();
+        /* version 71: the user's set of 2026-12-16 (3d, TL, BX, Std
+           5m, all else off, toggles folded); toggles saved before
+           it are dropped once */
+        if (!(st.dv >= 71))
+          Object.keys(st).forEach((k) => /^(show|vp|pcPf|szDepth|sscDepth|ctl$)/.test(k) && delete st[k]);
         /* vol / B / O / L saved before version 2 of the
            defaults are ignored */
         const cur = st.dv >= 2;
@@ -10541,7 +10561,9 @@
         if (w && w.w > 0) setMiniBox(w);
         if (w && w.hidden) mini.style.display = "none";
         /* the toggles: shown by default since version 53 */
-        if (st.dv >= 53 && st.ctl === false) $("ctlTog").click();
+        /* folded by default since version 71 */
+        if (st.dv >= 71 && st.ctl === true &&
+          document.body.classList.contains("noctl")) $("ctlTog").click();
         schedule();
       }
       addEventListener("keydown", (e) => {
