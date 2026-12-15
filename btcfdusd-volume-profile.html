@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (the bricks are RK's and the lines LV's; both can be off). Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (the bricks are RK's and the lines LV's; both can be off). Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, half out at 3 R and the rest at the farther of 3 R and the opposite edge (the brick's end, or one brick size past it for an entry beyond the end), or all out at the stop or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -8314,7 +8314,8 @@
                      after the leg is confirmed: a candle that opens on the brick's
                      side of a line, trades to it and closes back on
                      that side. lp: [time, close, stop: 0.05 brick size
-                     behind its base (see below), target: 3 R, side, its brick,
+                     behind its base (see below), target (see
+                     below), side, its brick,
                      the brick's end]; their trades as RT's: ltr */
                   const lp = [], lv = lvE.slice().sort((x, y) => x[0] - y[0]);
                   let la = 0, lb = 0, bi = 0, xk = -1, xb = 0;
@@ -8356,8 +8357,15 @@
                       for (let i = lb - 1; i < lb && !hit; i++)
                         hit = lv[i][1].some((p) => (b[4] - p) * d > 0 &&
                           (b[3] - p) * d > 0 && (wv - p) * d <= 0);
-                      if (hit && z) lp.push([t + M, b[3], w - d * 0.05 * z,
-                        b[3] + 3 * (b[3] - w + d * 0.05 * z), d, al[bi][1], al[bi][5]]);
+                      if (hit && z) {
+                        /* target: the farther of 3 R and the opposite
+                           edge (the brick's end; one size past it for
+                           an entry beyond the end) */
+                        const sp = w - d * 0.05 * z, t3 = b[3] + 3 * (b[3] - sp),
+                          ce = al[bi][3], ed = (ce - b[3]) * d > 0 ? ce : ce + d * z;
+                        lp.push([t + M, b[3], sp, (ed - b[3]) * d <= 0 ? t3
+                          : d > 0 ? Math.max(ed, t3) : Math.min(ed, t3), d, al[bi][1], al[bi][5]]);
+                      }
                     }
                   }
                   rjC = { k: key, pts, tr, lp, ltr: sim(lp) };
