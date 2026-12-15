@@ -654,6 +654,13 @@
                     L
                   </button>
                   <button
+                    id="flTog"
+                    class="a"
+                    title="FL: the fills of fills.js on the main chart, each at its time and price: buys green up, sells red down, bigger for bigger sizes"
+                  >
+                    FL
+                  </button>
+                  <button
                     id="bsTog"
                     class=""
                     title="Bell grid scores"
@@ -3447,6 +3454,26 @@
         showIO = !!v;
         $("ioTog").className = showIO ? "a" : "";
         schedule();
+      }
+      /* FL: fills.js next to the page (no file: nothing):
+         window.FILLS = [[time, 1 buy / -1 sell, price, qty], ...] */
+      let showFL = true,
+        fills = [];
+      function setShowFL(v) {
+        showFL = !!v;
+        $("flTog").className = showFL ? "a" : "";
+        schedule();
+      }
+      function loadFills() {
+        const s = document.createElement("script");
+        s.onload = s.onerror = () => {
+          s.remove();
+          fills = window.FILLS || [];
+          schedule();
+          setTimeout(loadFills, 600000);
+        };
+        s.src = "fills.js?t=" + Date.now();
+        document.head.appendChild(s);
       }
       function loadI() {
         const s = document.createElement("script");
@@ -7717,6 +7744,33 @@
            * as thick as its quantity; dot = filled,
            * cancelled just stops, open orders run to the edge
            */
+          if (showFL && cfg.main && !side && geo.length && fills.length) {
+            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
+              mq = Math.max(...fills.map((f) => f[3]));
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.setLineDash([]);
+            g.lineWidth = 0.75;
+            g.strokeStyle = "#fff";
+            fills.forEach(([t, s, p, q]) => {
+              const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
+              if (!o) return;
+              const x = o.x + o.w * Math.min(1, (t - o.c.t) / iv), y = Y(p),
+                r = 3 + 3 * Math.sqrt(q / mq);
+              g.fillStyle = s > 0 ? "#0a9a3c" : "#e0162b";
+              g.beginPath();
+              g.moveTo(x, y - r * s);
+              g.lineTo(x + r, y + r * 0.8 * s);
+              g.lineTo(x - r, y + r * 0.8 * s);
+              g.closePath();
+              g.fill();
+              g.stroke();
+            });
+            g.restore();
+            g.lineWidth = 1;
+          }
           /* my orders (O) */
           const ords = showOrders ? orders : [];
           if (ords.length) {
@@ -10586,7 +10640,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 74;
+      const DEFAULTS_VER = 75;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10620,6 +10674,7 @@
           showBX,
           showB2,
           showNT,
+          showFL,
           showBZ,
           showOI,
           showTO,
@@ -10752,6 +10807,8 @@
           setShowB2(st.showB2);
         if (st.dv >= 74 && typeof st.showNT === "boolean")
           setShowNT(st.showNT);
+        if (st.dv >= 75 && typeof st.showFL === "boolean")
+          setShowFL(st.showFL);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11058,6 +11115,7 @@
       $("swTog").onclick = () => setShowSW(!showSW);
       $("b2Tog").onclick = () => setShowB2(!showB2);
       $("ntTog").onclick = () => setShowNT(!showNT);
+      $("flTog").onclick = () => setShowFL(!showFL);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
@@ -11264,6 +11322,7 @@
       loadOrders();
       loadVol();
       loadI();
+      loadFills();
       {
         const s = document.createElement("script");
         s.onload = () => schedule();
