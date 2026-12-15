@@ -7122,12 +7122,20 @@
               };
             /* NT: the same bells, shaded (a curve: 1.8 h wide, 45% of
                a short box), the number over the box */
+            /* xO: a time out of the view too, a slot per candle, so a
+               bell slides off with them and never resizes */
+            const gA = geo[0], gZ = geo[geo.length - 1],
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > gZ.c.t + iv ? gZ.x + gZ.w + sw * (t - gZ.c.t - iv) / iv
+                : xAt(t);
+            /* none past the last candle shown (dragged back) */
+            if (neat) g.beginPath(), g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top), g.clip();
             const nice1 = (i, a, b, p, m, open, sg) => {
-              const xa = xAt(a), xb = xAt(Math.min(b, NOW())), q = 1.96 * sg,
+              const xa = xO(a), xb = xO(Math.min(b, NOW())), q = 1.96 * sg,
                 y2 = Y(p + q), y3 = Y(p - q), yP = Math.round(Y(p)) + 0.5,
-                wB = Math.min(0.45 * (xb - xa), xAt(a + 648e4) - xa || 1e9),
+                wB = sw * Math.min(0.45 * (b - a), 648e4) / iv,
                 col = m > 0 ? "#0a7f2e" : m < 0 ? "#000" : "#6b7684";
-              if (xb <= xa) return;
+              if (xb <= Math.max(xa, x0) || a > gZ.c.t) return;
               g.fillStyle = m > 0 ? "rgba(10,127,46,.15)" : "rgba(0,0,0,.16)";
               g.beginPath();
               g.moveTo(xa, y2);
@@ -7157,7 +7165,7 @@
               g.font = "bold 17px system-ui,sans-serif";
               g.fillText(i + 1, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
               /* known at the 3rd half hour's close; a day's first: at once */
-              if (i && a + 54e5 >= geo[0].c.t) tris.push([xAt(a + 54e5), yP]);
+              if (i && a + 54e5 >= gA.c.t && a + 54e5 <= gZ.c.t + iv) tris.push([xAt(a + 54e5), yP]);
             }, tris = [];
             if (neat || showB2)
               for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
