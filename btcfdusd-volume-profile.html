@@ -656,7 +656,7 @@
                   <button
                     id="flTog"
                     class="a"
-                    title="FL: the fills of fills.js on the main chart, each at its time and price: buys green up, sells red down, bigger for bigger sizes"
+                    title="FL: the fills of fills.js on the main chart, each at its time and price: buys a green dot, sells a red one, bigger for bigger sizes"
                   >
                     FL
                   </button>
@@ -7758,13 +7758,10 @@
               const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
               if (!o) return;
               const x = o.x + o.w * Math.min(1, (t - o.c.t) / iv), y = Y(p),
-                r = 3 + 3 * Math.sqrt(q / mq);
+                r = 1.5 + 2 * Math.sqrt(q / mq);
               g.fillStyle = s > 0 ? "#0a9a3c" : "#e0162b";
               g.beginPath();
-              g.moveTo(x, y - r * s);
-              g.lineTo(x + r, y + r * 0.8 * s);
-              g.lineTo(x - r, y + r * 0.8 * s);
-              g.closePath();
+              g.arc(x, y, r, 0, 7);
               g.fill();
               g.stroke();
             });
