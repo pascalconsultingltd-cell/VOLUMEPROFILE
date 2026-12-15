@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (the bricks are RK's and the lines LV's; both can be off). No point on a brick once 2 of its candles have closed past its start. Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, half out at 3 R and the rest at the farther of 3 R and the opposite edge (the brick's end, or one brick size past it for an entry beyond the end), or all out at the stop or when a brick against the trade is known. Once a candle has traded +1 R, the stop is the entry price from the next candle on; when the candle that takes the trade out flat closes back past the entry, a new order is placed at its close, with its stop behind that candle's wick."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (the bricks are RK's and the lines LV's; both can be off). No point on a brick once 2 of its candles have closed past its start. Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, half out at 3 R and the rest at the farther of 3 R and the opposite edge (the brick's end, or one brick size past it for an entry beyond the end), or all out at the stop or when a brick against the trade is known. No order when the risk (entry to stop) is over 0.8% of the price (8 taker fees). Once a candle has traded +1 R and a later one trades back through the entry, a maker limit rests at the entry price and the next candle through it takes the trade out flat; the first stop stays."
               >
                 RL
               </button></span></span
@@ -8269,7 +8269,12 @@
                      target, or at the close once a brick the other
                      way is known. tr: [entry time, entry, exit time,
                      exit, R, open] */
-                  const sim = (pts) => {
+                  /* mk (the line trades): no order with a risk over 8 taker
+                     fees (0.8% of the price); after +1 R no stop at the
+                     entry: once a candle trades back through the entry, a
+                     maker limit rests there (q[5]) and a later candle
+                     through it fills it */
+                  const sim = (pts, mk) => {
                   const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 }, op = [],
                     won = new Set(),  // bricks with a winning trade: no more trades on them
                     has = (p) => won.has(p[5]) || op.some((q) => q[0][5] === p[5]),
@@ -8283,7 +8288,8 @@
                   for (const b of b5) {
                     const t = b[0];
                     for (; k < pts.length && pts[k][0] <= t; k++)
-                      if (!has(pts[k]) && (cnt.get(pts[k][5]) || 0) < 3) ord = pts[k];
+                      if (!has(pts[k]) && (cnt.get(pts[k][5]) || 0) < 3 &&
+                          !(mk && Math.abs(pts[k][1] - pts[k][2]) > 0.008 * pts[k][1])) ord = pts[k];
                     if (ord && t >= ord[6]) ord = null;
                     let nw = null;
                     if (ord && !has(ord) && (ord[4] > 0 ? b[2] < ord[1] : b[1] > ord[1])) {
@@ -8297,11 +8303,12 @@
                       const q = op[i], pos = q[0], sd = pos[4],
                         h3 = pos[1] + 3 * (pos[1] - pos[2]),
                         // q[4]: +1 R was traded on an earlier candle, the stop is the entry price
-                        sp = q[4] ? pos[1] : pos[2],
+                        sp = q[4] && !mk ? pos[1] : pos[2],
                         sx = sd > 0 ? b[2] < sp : b[1] > sp;
                       // half out at 3 R: q[2]
                       if (!sx && q !== nw && (sd > 0 ? b[1] > h3 : b[2] < h3) && !q[2]) (q[2] = 1), (q[3] = t);
                       const x = sx ? sp
+                          : mk && q[5] && (sd > 0 ? b[1] > pos[1] : b[2] < pos[1]) ? pos[1]
                           : q !== nw && (sd > 0 ? b[1] > pos[3] : b[2] < pos[3]) ? pos[3]
                           : lt[-sd] > q[1] ? b[3] : null;
                       if (x != null) {
@@ -8310,13 +8317,14 @@
                            the entry: a new order at its close, stop
                            behind its wick, same kind of target */
                         const br = al.find((a) => a[1] === pos[5]);
-                        if (sx && q[4] && br && (b[3] - pos[1]) * sd > 0 && t + M < pos[6] && (cnt.get(pos[5]) || 0) < 3) {
+                        if (sx && q[4] && !mk && br && (b[3] - pos[1]) * sd > 0 && t + M < pos[6] && (cnt.get(pos[5]) || 0) < 3) {
                           const z = Math.abs(br[3] - br[2]), sp = (sd > 0 ? b[2] : b[1]) - sd * 0.05 * z,
                             t3 = b[3] + 3 * (b[3] - sp), ed = (br[3] - b[3]) * sd > 0 ? br[3] : br[3] + sd * z;
                           ord = [t + M, b[3], sp, (ed - b[3]) * sd <= 0 ? t3
                             : sd > 0 ? Math.max(ed, t3) : Math.min(ed, t3), sd, pos[5], pos[6]];
                         }
                       }
+                      else if (mk && q[4] && (sd > 0 ? b[2] < pos[1] : b[1] > pos[1])) q[5] = 1;
                       else if (q !== nw && (sd > 0 ? b[1] > 2 * pos[1] - pos[2] : b[2] < 2 * pos[1] - pos[2])) q[4] = 1;
                     }
                   }
@@ -8386,7 +8394,7 @@
                       }
                     }
                   }
-                  rjC = { k: key, pts, tr, lp, ltr: sim(lp) };
+                  rjC = { k: key, pts, tr, lp, ltr: sim(lp, 1) };
                 }
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
