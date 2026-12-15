@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). A brick's range is its body plus the wick behind its start. The first closed 5m candle beyond that range breaks it. The first later 5m candle that trades back to the broken side and closes beyond it again is a rejection: a red point at that candle's wick. Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's wick. Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8173,12 +8173,12 @@
                   g.fillRect(xa, y, xb - xa, h);
                   g.strokeRect(xa, y, xb - xa, h);
                 });
-              /* RJ: a brick's range (its body and the wick behind
-                 its start) is broken by the first closed 5m candle
-                 beyond it; the first later 5m candle back at the
-                 broken side that closes beyond it again is a
-                 rejection: a red point at its wick. b5: closed 5m
-                 candles [t, high, low, close] */
+              /* RJ: while a brick is the last one, its end is the
+                 level; a closed 5m candle that opens beyond it on the
+                 brick's side, trades back to it and closes beyond it
+                 again is a rejection the brick's way: a red point at
+                 its wick. b5: closed 5m candles [t, high, low, close,
+                 open] */
               if (showRJ) {
                 const now = NOW(), al = rkAll(), M = 300000,
                   key = [arr.length, arr.length ? arr[arr.length - 1].t : 0,
@@ -8191,25 +8191,19 @@
                     if (e && e[0] === t)
                       (e[1] = Math.max(e[1], q.h)), (e[2] = Math.min(e[2], q.l)),
                         (e[3] = q.c);
-                    else b5.push([t, q.h, q.l, q.c]);
+                    else b5.push([t, q.h, q.l, q.c, q.o]);
                   });
                   while (b5.length && b5[b5.length - 1][0] + M > now) b5.pop();
                   let i0 = 0;
-                  al.forEach(([t0, t1, o, c]) => {
-                    if (!b5.length || b5[0][0] > t0) return;
-                    let hi = Math.max(o, c), lo = Math.min(o, c), i = i0;
-                    while (i < b5.length && b5[i][0] < t0) i++;
-                    for (i0 = i; i < b5.length && b5[i][0] + M <= t1; i++)
-                      c > o ? (lo = Math.min(lo, b5[i][2]))
-                        : (hi = Math.max(hi, b5[i][1]));
-                    while (i < b5.length && b5[i][0] < t1) i++;
-                    while (i < b5.length && b5[i][3] <= hi && b5[i][3] >= lo) i++;
-                    if (i >= b5.length) return;
-                    const s = b5[i][3] > hi ? 1 : -1, L = s > 0 ? hi : lo;
-                    for (i++; i < b5.length &&
-                      (s > 0 ? b5[i][2] > L : b5[i][1] < L); i++);
-                    if (i < b5.length && (b5[i][3] - L) * s > 0)
-                      pts.push([b5[i][0], s > 0 ? b5[i][2] : b5[i][1], s]);
+                  al.forEach(([, t1, o, c, , t2]) => {
+                    const s = c > o ? 1 : -1;
+                    while (i0 < b5.length && b5[i0][0] < t1) i0++;
+                    for (let i = i0; i < b5.length && b5[i][0] < t2; i++) {
+                      const b = b5[i];
+                      if ((b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
+                        (s > 0 ? b[2] <= c : b[1] >= c))
+                        pts.push([b[0], s > 0 ? b[2] : b[1], s]);
+                    }
                   });
                   rjC = { k: key, pts };
                 }
