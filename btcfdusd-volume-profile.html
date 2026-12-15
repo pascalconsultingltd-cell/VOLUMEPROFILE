@@ -568,7 +568,7 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a triangle in its colour where it was known live (90 min after its start); the open bell's right side dashed. No session colours, vol step lines or zigzag; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a triangle in its colour (up on green) where it was known live (90 min after its start); the open bell's right side dashed. No session colours, vol step lines or zigzag; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
@@ -7165,7 +7165,7 @@
               g.font = "bold 17px system-ui,sans-serif";
               g.fillText(i + 1, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
               /* known at the 3rd half hour's close; a day's first: at once */
-              if (i && a + 54e5 >= gA.c.t && a + 54e5 <= gZ.c.t + iv) tris.push([xAt(a + 54e5), yP, col]);
+              if (i && a + 54e5 >= gA.c.t && a + 54e5 <= gZ.c.t + iv) tris.push([xAt(a + 54e5), yP, col, m > 0 ? -1 : 1]);
             }, tris = [];
             if (neat || showB2)
               for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
@@ -7377,13 +7377,13 @@
               g.restore();
             });
           /* NT: where each bell was known */
-          if (neat) ntTri.forEach(([x, y, col]) => {
-            if (x > px0 - 6 || y < top + 6 || y > bot - 8) return;
+          if (neat) ntTri.forEach(([x, y, col, s]) => {
+            if (x > px0 - 6 || y < top + 8 || y > bot - 8) return;
             g.fillStyle = col;
             g.beginPath();
-            g.moveTo(x - 6, y - 5);
-            g.lineTo(x + 6, y - 5);
-            g.lineTo(x, y + 6);
+            g.moveTo(x - 6, y - 5 * s);
+            g.lineTo(x + 6, y - 5 * s);
+            g.lineTo(x, y + 6 * s);
             g.fill();
           });
           /*
