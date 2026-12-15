@@ -566,6 +566,13 @@
                 B2
               </button
               ><button
+                id="ntTog"
+                class="a"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a red triangle where it was known live (90 min after its start); the open bell's right side dashed. No session colours, vol step lines or zigzag; your drawings, orders and the other toggles' marks stay"
+              >
+                NT
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -3133,8 +3140,15 @@
          (from the VP's draw) */
       let showBX = true,
         /* B2: the time bells, in place of BX's boxes */
-        showB2 = true;
+        showB2 = true,
+        /* NT: the main chart's neat view */
+        showNT = true;
       const vpBx = new Map();
+      function setShowNT(v) {
+        showNT = !!v;
+        $("ntTog").className = showNT ? "a" : "";
+        schedule();
+      }
       function setShowB2(v) {
         showB2 = !!v;
         $("b2Tog").className = showB2 ? "a" : "";
@@ -4779,8 +4793,9 @@
              every candle. Both on the profiles' UTC half hour
              colours, very light */
           const ha = cfg.main && !side && geo.length &&
-            mode !== "std";
-          if (cfg.main && !side && geo.length) {
+              mode !== "std",
+            neat = showNT && cfg.main && !side && geo.length > 0 && !ha;
+          if (cfg.main && !side && geo.length && !neat) {
             g.save();
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
@@ -6365,7 +6380,8 @@
             g.rect(x0 - 4, top, px0 - x0 + 4, bot - top);
             g.clip();
             segs.forEach((sg, i) => {
-              (i === segs.length - 1 ? [[0, x0 - 5], [sg.xa, sg.xb]]
+              (neat ? i === segs.length - 1 ? [[0, x0 - 5]] : []
+                : i === segs.length - 1 ? [[0, x0 - 5], [sg.xa, sg.xb]]
                 : [[sg.xa, sg.xb]]).forEach(([xa, xb]) =>
                 lv.forEach(([p, , col]) =>
                   hseg(p, xa, xb, col === "#000000"
@@ -7057,7 +7073,8 @@
              fixed, today's follow the VP.
              B2 on: the time bells instead (timeBells), one box each;
              the open one dashed, to its last half hour decided */
-          if (cfg.main && (showBX || showB2) && !side && geo.length) {
+          let ntTri = [];
+          if (cfg.main && (showBX || showB2 || neat) && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
               xAt = (t) => {
                 const o = geoAt(t);
@@ -7103,18 +7120,62 @@
                 g.stroke();
                 g.fillText(i + 1, xa + 4, y2 + 3);
               };
-            if (showB2)
+            /* NT: the same bells, shaded (a curve: 1.8 h wide, 45% of
+               a short box), the number over the box */
+            const nice1 = (i, a, b, p, m, open, sg) => {
+              const xa = xAt(a), xb = xAt(Math.min(b, NOW())), q = 1.96 * sg,
+                y2 = Y(p + q), y3 = Y(p - q), yP = Math.round(Y(p)) + 0.5,
+                wB = Math.min(0.45 * (xb - xa), xAt(a + 648e4) - xa || 1e9),
+                col = m > 0 ? "#0a7f2e" : m < 0 ? "#000" : "#6b7684";
+              if (xb <= xa) return;
+              g.fillStyle = m > 0 ? "rgba(10,127,46,.15)" : "rgba(0,0,0,.16)";
+              g.beginPath();
+              g.moveTo(xa, y2);
+              for (let k = 0; k <= 40; k++) {
+                const z = 1.96 - k * 0.098;
+                g.lineTo(xa + wB * Math.exp(-z * z / 2), Y(p + z * sg));
+              }
+              g.lineTo(xa, y3);
+              g.fill();
+              g.strokeStyle = g.fillStyle = col;
+              g.lineWidth = 1;
+              g.setLineDash([4, 2]);
+              g.beginPath();
+              g.moveTo(xa, yP);
+              g.lineTo(xb, yP);
+              if (open) g.moveTo(xb, y2), g.lineTo(xb, y3);
+              g.stroke();
+              g.lineWidth = 1.75;
+              g.setLineDash([]);
+              g.beginPath();
+              g.moveTo(xb, y2);
+              g.lineTo(xa, y2);
+              g.lineTo(xa, y3);
+              g.lineTo(xb, y3);
+              if (!open) g.closePath();
+              g.stroke();
+              g.font = "bold 17px system-ui,sans-serif";
+              g.fillText(i + 1, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
+              /* known at the 3rd half hour's close; a day's first: at once */
+              if (i && a + 54e5 >= geo[0].c.t) tris.push([xAt(a + 54e5), yP]);
+            }, tris = [];
+            if (neat || showB2)
               for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
                 const e = timeBells(d);
-                if (e) e.z.forEach(([a, b, p, m], i) => box(i, a, b, p, m,
-                  i === e.z.length - 1 && d + DAY > NOW() ? -1 : 1,
-                  volOfDay(d) / 1.2816));
+                if (e) e.z.forEach(([a, b, p, m], i) => {
+                  const op = i === e.z.length - 1 && d + DAY > NOW(),
+                    sg = volOfDay(d) / 1.2816;
+                  if (neat) nice1(i, a, b, p, m, op, sg);
+                  else box(i, a, b, p, m, op ? -1 : 1, sg);
+                });
               }
             else vpBx.forEach((bs, dS) => bs.forEach(([, px, mv, sd, sg, ru], i) =>
               ru.forEach(([i0, i1]) => box(i, dS + i0 * TPO_MS,
                 dS + (i1 + 1) * TPO_MS, px, mv, sd, sg))));
             g.setLineDash([]);
             g.restore();
+            /* drawn after the bars */
+            ntTri = tris;
           }
           /*
            * ZFB: over all the loaded candles,
@@ -7256,7 +7317,7 @@
               3 * BIG_WIN)].t : 0;
           /* Std: the zigzag's legs under the candles (the rest of
              it after them, as in the other types) */
-          if (cfg.main && !side && geo.length && zOk && mode === "std")
+          if (cfg.main && !side && geo.length && zOk && mode === "std" && !neat)
             zfb(ha, 1);
           /* candles */
 
@@ -7281,6 +7342,14 @@
               g.beginPath();
               g.rect(x0, top, px0 - x0, bot - top);
               g.clip();
+              /* NT: a plain bar, high to low */
+              if (neat) {
+                const wN = Math.max(1, Math.min(4, w * 0.6));
+                g.fillStyle = "#666";
+                g.fillRect(xm - wN / 2, Y(c.h), wN, Math.max(1, Y(c.l) - Y(c.h)));
+                g.restore();
+                return;
+              }
               /* main chart: 80% opaque, the wick not through the
                  body so it does not show darker there */
               if (cfg.main) g.globalAlpha = 0.8;
@@ -7299,6 +7368,16 @@
               g.fillRect(x + 1, yT, Math.max(1, w - 2), hB);
               g.restore();
             });
+          /* NT: where each bell was known */
+          if (neat) ntTri.forEach(([x, y]) => {
+            if (x > px0 - 6 || y < top + 6 || y > bot - 8) return;
+            g.fillStyle = "#f00";
+            g.beginPath();
+            g.moveTo(x - 6, y - 5);
+            g.lineTo(x + 6, y - 5);
+            g.lineTo(x, y + 6);
+            g.fill();
+          });
           /*
            * circles: green bullish, black bearish; main chart
            * (any type): in the middle of the candle (high to
@@ -10499,7 +10578,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 73;
+      const DEFAULTS_VER = 74;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10532,6 +10611,7 @@
           showPB,
           showBX,
           showB2,
+          showNT,
           showBZ,
           showOI,
           showTO,
@@ -10662,6 +10742,8 @@
           setShowSW(st.showSW);
         if (st.dv >= 73 && typeof st.showB2 === "boolean")
           setShowB2(st.showB2);
+        if (st.dv >= 74 && typeof st.showNT === "boolean")
+          setShowNT(st.showNT);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -10967,6 +11049,7 @@
       $("rlTog").onclick = () => setShowRL(!showRL);
       $("swTog").onclick = () => setShowSW(!showSW);
       $("b2Tog").onclick = () => setShowB2(!showB2);
+      $("ntTog").onclick = () => setShowNT(!showNT);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
