@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK, and LV for the lines). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Both ways: over a line (a long) and under a line (a short). Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK, and LV for the lines). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -8308,9 +8308,9 @@
                   const tr = sim(pts);
                   /* RL: rejections on the vipoc lines (lvE), a line
                      counting for 24 h from the candle after its leg
-                     is confirmed: a candle that opens on one side of
-                     a line, trades to it and closes back on that
-                     side. lp: [time, close, stop: 0.05 brick size
+                     is confirmed: a candle that opens on the brick's
+                     side of a line, trades to it and closes back on
+                     that side. lp: [time, close, stop: 0.05 brick size
                      behind the wick, target: 3 R, side, its brick,
                      the brick's end]; their trades as RT's: ltr */
                   const lp = [], lv = lvE.slice().sort((x, y) => x[0] - y[0]);
@@ -8322,7 +8322,7 @@
                     if (la === lb || !al.length) continue;
                     while (bi + 1 < al.length && al[bi + 1][1] <= t) bi++;
                     const z = Math.abs(al[bi][3] - al[bi][2]);
-                    for (const d of [1, -1]) {
+                    for (const d of [al[bi][3] > al[bi][2] ? 1 : -1]) {  // the brick's way only
                       const w = d > 0 ? b[2] : b[1];
                       let hit = false;
                       for (let i = la; i < lb && !hit; i++)
