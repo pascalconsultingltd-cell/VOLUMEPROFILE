@@ -596,7 +596,7 @@
               ><button
                 id="swTog"
                 class="a"
-                title="SW: swing orders, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, each swing against it (in a red brick a closed 5m candle whose high is above the highs of the candles on either side; lows in a green brick) is a point: a maker limit at the swing's price (a sell in a red brick), placed once the next candle has closed and waiting until the next swing or the brick's end; filled when the price trades through it. Each brick has 3 stop levels: its end, its middle and its start, each with 0.05 brick size margin. A trade's stop is the nearest level behind its entry; an entry beyond the brick's start has its stop a third of a brick behind it; a new trade on the same brick must use a level farther than the one before, so 3 trades at most. Trades drawn by RT, with the same exits as RL's (target half 3 R, rest the farther of 3 R and the opposite edge; maker limit at the entry after +1 R; out when a brick the other way is known; none after a win on the brick)."
+                title="SW: swing orders, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, each 2-candle swing against it (in a red brick a closed 5m candle whose high is above the highs of the 2 candles on each side; lows in a green brick) lying in the 40% of the brick nearest its end is a point: a maker limit at the swing's price (a sell in a red brick), placed once the 2nd candle after it has closed, waiting until the next point or the brick's end; filled when the price trades through it. Each brick has 3 stop levels: its start, 0.4 and 0.8 of a brick beyond its start, each + 0.05 brick size. A trade's stop is the nearest unused level behind its entry, farther than the brick's last one, so 3 trades at most. Target: all out one brick past the brick's end (maker); out when a brick the other way is known; one open trade a brick, none after a win on it. Trades drawn by RT. Fitted to 9 Nov - 9 Dec 2026 (+13.3); it lost on Aug, Sep and Oct 2026."
               >
                 SW
               </button></span></span
@@ -8292,19 +8292,14 @@
                     won = new Set(),  // bricks with a winning trade: no more trades on them
                     lsm = new Map(),  // SW: the stop level last used on each brick
                     /* SW point: its stop is the nearest of the brick's
-                       levels (end, middle, start) behind the entry and
-                       farther than the brick's last one; none: no trade */
+                       levels (start, 0.4 and 0.8 of a brick beyond it)
+                       behind the entry and farther than the brick's last
+                       one, + 0.05 size; none: no trade. Target p[9] */
                     zp = (p) => {
-                      const ls = lsm.get(p[5]), ok = (v) => ls == null || (ls - v) * p[4] > 0,
-                        // filled beyond the brick's start: the stop is a third of a brick behind the entry
-                        out = (p[1] - p[7][2]) * p[4] < 0, L = out ? p[1] - p[4] * p[8] / 3
-                          : p[7].find((v) => (p[1] - v) * p[4] > 0 && ok(v));
-                      if (L == null || !ok(L)) return null;
-                      const sp = out ? L : L - p[4] * 0.05 * p[8], t3 = p[1] + 3 * (p[1] - sp),
-                        ed = (p[9] - p[1]) * p[4] > 0 ? p[9] : p[9] + p[4] * p[8];
+                      const ls = lsm.get(p[5]), L = p[7].find((v) => (p[1] - v) * p[4] > 0 && (ls == null || (ls - v) * p[4] > 0));
+                      if (L == null) return null;
                       lsm.set(p[5], L);
-                      return [p[0], p[1], sp, (ed - p[1]) * p[4] <= 0 ? t3
-                        : p[4] > 0 ? Math.max(ed, t3) : Math.min(ed, t3), p[4], p[5], p[6]];
+                      return [p[0], p[1], L - p[4] * 0.05 * p[8], p[9], p[4], p[5], p[6]];
                     },
                     has = (p) => won.has(p[5]) || op.some((q) => q[0][5] === p[5]),
                     row = (q, t, x, o) => {
@@ -8335,7 +8330,7 @@
                         sp = q[4] && !mk ? pos[1] : pos[2],
                         sx = sd > 0 ? b[2] < sp : b[1] > sp;
                       // half out at 3 R: q[2]
-                      if (!sx && q !== nw && (sd > 0 ? b[1] > h3 : b[2] < h3) && !q[2]) (q[2] = 1), (q[3] = t);
+                      if (mk !== 3 && !sx && q !== nw && (sd > 0 ? b[1] > h3 : b[2] < h3) && !q[2]) (q[2] = 1), (q[3] = t);
                       const x = sx ? sp
                           : mk && q[5] && (sd > 0 ? b[1] > pos[1] : b[2] < pos[1]) ? pos[1]
                           : q !== nw && (sd > 0 ? b[1] > pos[3] : b[2] < pos[3]) ? pos[3]
@@ -8353,7 +8348,7 @@
                             : sd > 0 ? Math.max(ed, t3) : Math.min(ed, t3), sd, pos[5], pos[6]];
                         }
                       }
-                      else if (mk && q[4] && (sd > 0 ? b[2] < pos[1] : b[1] > pos[1])) q[5] = 1;
+                      else if (mk && mk !== 3 && q[4] && (sd > 0 ? b[2] < pos[1] : b[1] > pos[1])) q[5] = 1;
                       else if (q !== nw && (sd > 0 ? b[1] > 2 * pos[1] - pos[2] : b[2] < 2 * pos[1] - pos[2])) q[4] = 1;
                     }
                   }
@@ -8426,20 +8421,22 @@
                   /* SW points: [time, entry, -, -, way, brick, brick end,
                      stop levels, brick size, brick end price] */
                   const sp = [];
-                  for (let n = 2, bi = 0; n < b5.length && al.length; n++) {
+                  for (let n = 4, bi = 0; n < b5.length && al.length; n++) {
                     const t = b5[n][0];
                     while (bi + 1 < al.length && al[bi + 1][1] <= t) bi++;
                     if (al[bi][1] > t) continue;
                     const o = al[bi][2], c = al[bi][3], d = c > o ? 1 : -1, z = Math.abs(c - o),
-                      v = (k) => (d > 0 ? b5[k][2] : b5[k][1]);
-                    /* the candle before is a swing against the brick (a
-                       high in a red brick) once this one has closed: a
-                       limit order at its price, waiting for the price to
-                       come back */
-                    if (z && b5[n - 1][0] >= al[bi][1] && (v(n - 1) - v(n - 2)) * d < 0 && (v(n - 1) - v(n)) * d < 0)
-                      sp.push([t + M, v(n - 1), null, null, d, al[bi][1], al[bi][5], [c, (o + c) / 2, o], z, c]);
+                      v = (k) => (d > 0 ? b5[k][2] : b5[k][1]), j = n - 2;
+                    /* candle j is a swing against the brick (a high in a
+                       red brick above the 2 highs on each side) once
+                       candle n has closed; kept only in the 40% of the
+                       brick nearest its end: a limit order at its price */
+                    if (z && b5[j][0] >= al[bi][1] && [j - 2, j - 1, j + 1, n].every((k) => (v(j) - v(k)) * d < 0) &&
+                      ((v(j) - o) * d) / z >= 0.6)
+                      sp.push([t + M, v(j), null, null, d, al[bi][1], al[bi][5],
+                        [o, o - d * 0.4 * z, o - d * 0.8 * z], z, o + 2 * d * z]);
                   }
-                  rjC = { k: key, pts, tr, lp, ltr: sim(lp, 1), sp, str: sim(sp, 2) };
+                  rjC = { k: key, pts, tr, lp, ltr: sim(lp, 1), sp, str: sim(sp, 3) };
                 }
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
@@ -8501,7 +8498,7 @@
                 if (showSW) rjC.sp.forEach(([t, p, , , d, , , lv]) => {
                   if (t < ta || t > te1) return;
                   const x = t >= te1 ? px0 : gx(gi(t)),
-                    L = (p - lv[2]) * d < 0 ? p - (d * Math.abs(lv[2] - lv[0])) / 3 : lv.find((v) => (p - v) * d > 0);
+                    L = lv.find((v) => (p - v) * d > 0);
                   g.strokeStyle = g.fillStyle = "#8e24aa";
                   g.lineWidth = 2;
                   if (L != null) {
