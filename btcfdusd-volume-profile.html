@@ -582,7 +582,7 @@
               ><button
                 id="rtTog"
                 class="a"
-                title="RT: the trades on RJ's points, on the main chart (needs RK). One trade at a time, 3 at most on a brick. A point with no trade open is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Out at its stop, at its target, or at the close of the candle after which a brick the other way is known. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
+                title="RT: the trades on RJ's points, on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Out at its stop, at its target, or at the close of the candle after which a brick the other way is known. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
               >
                 RT
               </button></span></span
@@ -8238,41 +8238,43 @@
                       }
                     }
                   });
-                  /* RT: the trades on the points, one at a time, 3 at
-                     most on a brick. A point with no trade open is
+                  /* RT: the trades on the points, one open trade a brick
+                     (bricks apart can overlap), 3 at most on a brick.
+                     A point with none open on its brick is
                      the pending order (limit at its close) until the
                      next point or the next brick; a candle through it
                      fills it. Out on a candle through the stop or the
                      target, or at the close once a brick the other
                      way is known. tr: [entry time, entry, exit time,
                      exit, R, open] */
-                  const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 };
-                  let pos = null, ft = 0, ord = null, k = 0, j = 0;
+                  const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 }, op = [],
+                    has = (p) => op.some((q) => q[0][5] === p[5]),
+                    row = (q, t, x, o) => tr.push([q[1], q[0][1], t, x,
+                      ((x - q[0][1]) * q[0][4]) / Math.abs(q[0][1] - q[0][2]), o]);
+                  let ord = null, k = 0, j = 0;
                   for (const b of b5) {
                     const t = b[0];
                     for (; k < pts.length && pts[k][0] <= t; k++)
-                      if (!pos && (cnt.get(pts[k][5]) || 0) < 3) ord = pts[k];
+                      if (!has(pts[k]) && (cnt.get(pts[k][5]) || 0) < 3) ord = pts[k];
                     if (ord && t >= ord[6]) ord = null;
-                    let nw = false;
-                    if (!pos && ord && (ord[4] > 0 ? b[2] < ord[1] : b[1] > ord[1])) {
-                      (pos = ord), (ft = t), (ord = null), (nw = true);
-                      cnt.set(pos[5], (cnt.get(pos[5]) || 0) + 1);
+                    let nw = null;
+                    if (ord && !has(ord) && (ord[4] > 0 ? b[2] < ord[1] : b[1] > ord[1])) {
+                      op.push((nw = [ord, t]));
+                      cnt.set(ord[5], (cnt.get(ord[5]) || 0) + 1);
+                      ord = null;
                     }
                     for (; j < al.length && al[j][1] <= t + M; j++)
                       lt[al[j][3] > al[j][2] ? 1 : -1] = al[j][1];
-                    if (!pos) continue;
-                    const sd = pos[4],
-                      x = (sd > 0 ? b[2] < pos[2] : b[1] > pos[2]) ? pos[2]
-                        : !nw && (sd > 0 ? b[1] > pos[3] : b[2] < pos[3]) ? pos[3]
-                        : lt[-sd] > ft ? b[3] : null;
-                    if (x == null) continue;
-                    tr.push([ft, pos[1], t, x, ((x - pos[1]) * sd) / Math.abs(pos[1] - pos[2]), 0]);
-                    pos = null;
+                    for (let i = op.length - 1; i >= 0; i--) {
+                      const q = op[i], pos = q[0], sd = pos[4],
+                        x = (sd > 0 ? b[2] < pos[2] : b[1] > pos[2]) ? pos[2]
+                          : q !== nw && (sd > 0 ? b[1] > pos[3] : b[2] < pos[3]) ? pos[3]
+                          : lt[-sd] > q[1] ? b[3] : null;
+                      if (x != null) row(q, t, x, 0), op.splice(i, 1);
+                    }
                   }
-                  if (pos && b5.length) {
-                    const b = b5[b5.length - 1];
-                    tr.push([ft, pos[1], b[0], b[3], ((b[3] - pos[1]) * pos[4]) / Math.abs(pos[1] - pos[2]), 1]);
-                  }
+                  if (b5.length) op.forEach((q) =>
+                    row(q, b5[b5.length - 1][0], b5[b5.length - 1][3], 1));
                   rjC = { k: key, pts, tr };
                 }
                 g.fillStyle = "#e53935";
