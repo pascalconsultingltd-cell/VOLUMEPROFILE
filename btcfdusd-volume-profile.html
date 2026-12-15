@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside, or whose wick on that side is 0.4 of the candle's range or more, wherever it closes. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest price against the brick so far (the highest high of a down brick, the lowest low of an up brick, over every closed 5m candle since the brick is the last one), so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside, or a pivot past the start: the candle before made the brick's farthest price so far past its start, this one does not go farther and closes the brick's way (the point is at this second candle's close). Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest price against the brick so far (the highest high of a down brick, the lowest low of an up brick, over every closed 5m candle since the brick is the last one), so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
               >
                 RJ
               </button
@@ -8191,8 +8191,8 @@
                  brick's side, trades back to it and closes beyond it
                  again is a rejection the brick's way: a red point at
                  its close, at the time it closes. So is one that trades past the brick's
-                 start and closes back inside, or has a wick on that
-                 side of 0.4 of its range or more. Each point's stop, a short
+                 start and closes back inside, or a pivot past the
+                 start (see below). Each point's stop, a short
                  red line: at the end, the brick's middle (its start
                  if the close is not past the middle); at the start,
                  0.05 size behind the brick's farthest price against
@@ -8229,12 +8229,13 @@
                       xw = xw == null ? w : s > 0 ? Math.min(xw, w)
                         : Math.max(xw, w);
                       /* at the start: wick past it and a close back
-                         inside, or a wick on that side of 0.4 of the
-                         candle's range or more */
-                      const bw = s > 0 ? Math.min(b[3], b[4]) - b[2]
-                        : b[1] - Math.max(b[3], b[4]);
-                      if (e || ((w - o) * s < 0 && ((b[3] - o) * s > 0 ||
-                        (b[1] > b[2] && bw >= 0.4 * (b[1] - b[2]))))) {
+                         inside, or a pivot: the candle before made the
+                         brick's farthest price past the start, this
+                         one not farther and it closes the brick's way */
+                      const a = i > i0 ? b5[i - 1] : null, wa = a && (s > 0 ? a[2] : a[1]),
+                        pv = a && wa === xw && (wa - o) * s < 0 && (w - wa) * s > 0 &&
+                          (b[3] - b[4]) * s > 0;
+                      if (e || pv || ((w - o) * s < 0 && (b[3] - o) * s > 0)) {
                         const z = Math.abs(c - o),
                           st = !e ? xw - s * 0.05 * z
                             : (b[3] - mid) * s > 0 ? mid : o,
