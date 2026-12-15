@@ -571,6 +571,13 @@
                 title="RK: renko on the trades, drawn on the PF and on the main chart: a brick each time the price goes one size past the last brick, a turn brick when it comes back one size past that brick's start; a box from the time it is known to the time the next brick is known. The size: the first exit of each blue channel, once the price inside it has touched its vipoc, measures a move, from the highest price inside it to the lower edge it broke (from the lowest to the upper edge, upward); half of it is the next size, taken at the next turn only. An exit before the touch, or a channel the price is never in, changes nothing. A finished day's bricks are kept (40 days) and never change. Under the PF: the size in force and the next one"
               >
                 RK
+              </button
+              ><button
+                id="rjTog"
+                class="a"
+                title="RJ: rejections on the main chart, as red points (needs RK). A brick's range is its body plus the wick behind its start. The first closed 5m candle beyond that range breaks it. The first later 5m candle that trades back to the broken side and closes beyond it again is a rejection: a red point at that candle's wick. Closed candles only: a point never changes"
+              >
+                RJ
               </button></span></span
         ></span>
         <span class="grp" title="Main chart"
@@ -2043,6 +2050,8 @@
          channel (icFor), for rkBack */
       let rkIn = false,
         showRK = true,
+        showRJ = true,
+        rjC = null,
         rkIc = null;
       /*
        * RK history, once, from the console: rkBack(30) works out
@@ -2101,6 +2110,11 @@
       function setShowRK(v) {
         showRK = !!v;
         $("rkTog").className = showRK ? "a" : "";
+        schedule();
+      }
+      function setShowRJ(v) {
+        showRJ = !!v;
+        $("rjTog").className = showRJ ? "a" : "";
         schedule();
       }
       function rkRun(dS, s0, tr, icF) {
@@ -8159,6 +8173,58 @@
                   g.fillRect(xa, y, xb - xa, h);
                   g.strokeRect(xa, y, xb - xa, h);
                 });
+              /* RJ: a brick's range (its body and the wick behind
+                 its start) is broken by the first closed 5m candle
+                 beyond it; the first later 5m candle back at the
+                 broken side that closes beyond it again is a
+                 rejection: a red point at its wick. b5: closed 5m
+                 candles [t, high, low, close] */
+              if (showRJ) {
+                const now = NOW(), al = rkAll(), M = 300000,
+                  key = [arr.length, arr.length ? arr[arr.length - 1].t : 0,
+                    al.length, TF, Math.floor(now / M)].join("|");
+                if (!rjC || rjC.k !== key) {
+                  const b5 = [], pts = [];
+                  arr.forEach((q) => {
+                    if (!okC(q)) return;
+                    const t = Math.floor(q.t / M) * M, e = b5[b5.length - 1];
+                    if (e && e[0] === t)
+                      (e[1] = Math.max(e[1], q.h)), (e[2] = Math.min(e[2], q.l)),
+                        (e[3] = q.c);
+                    else b5.push([t, q.h, q.l, q.c]);
+                  });
+                  while (b5.length && b5[b5.length - 1][0] + M > now) b5.pop();
+                  let i0 = 0;
+                  al.forEach(([t0, t1, o, c]) => {
+                    if (!b5.length || b5[0][0] > t0) return;
+                    let hi = Math.max(o, c), lo = Math.min(o, c), i = i0;
+                    while (i < b5.length && b5[i][0] < t0) i++;
+                    for (i0 = i; i < b5.length && b5[i][0] + M <= t1; i++)
+                      c > o ? (lo = Math.min(lo, b5[i][2]))
+                        : (hi = Math.max(hi, b5[i][1]));
+                    while (i < b5.length && b5[i][0] < t1) i++;
+                    while (i < b5.length && b5[i][3] <= hi && b5[i][3] >= lo) i++;
+                    if (i >= b5.length) return;
+                    const s = b5[i][3] > hi ? 1 : -1, L = s > 0 ? hi : lo;
+                    for (i++; i < b5.length &&
+                      (s > 0 ? b5[i][2] > L : b5[i][1] < L); i++);
+                    if (i < b5.length && (b5[i][3] - L) * s > 0)
+                      pts.push([b5[i][0], s > 0 ? b5[i][2] : b5[i][1], s]);
+                  });
+                  rjC = { k: key, pts };
+                }
+                g.fillStyle = "#e53935";
+                g.strokeStyle = "#fff";
+                g.lineWidth = 1;
+                rjC.pts.forEach(([t, p, s]) => {
+                  const tc = TF === "5m" ? t : t + M - 15000;
+                  if (tc < ta || tc >= te1) return;
+                  g.beginPath();
+                  g.arc(gx(gi(tc)), Y(p) + s * 7, 3, 0, 6.2832);
+                  g.fill();
+                  g.stroke();
+                });
+              }
               g.restore();
             }
             /* GB: the box between LV's lines, tightening only: a
@@ -9987,7 +10053,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 66;
+      const DEFAULTS_VER = 67;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10030,6 +10096,7 @@
           showLV,
           showGB,
           showRK,
+          showRJ,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -10130,6 +10197,8 @@
           setShowGB(st.showGB);
         if (st.dv >= 65 && typeof st.showRK === "boolean")
           setShowRK(st.showRK);
+        if (st.dv >= 67 && typeof st.showRJ === "boolean")
+          setShowRJ(st.showRJ);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -10428,6 +10497,7 @@
       $("lvTog").onclick = () => setShowLV(!showLV);
       $("gbTog").onclick = () => setShowGB(!showGB);
       $("rkTog").onclick = () => setShowRK(!showRK);
+      $("rjTog").onclick = () => setShowRJ(!showRJ);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
