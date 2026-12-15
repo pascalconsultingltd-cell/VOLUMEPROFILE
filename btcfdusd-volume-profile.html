@@ -585,6 +585,13 @@
                 title="RT: the trades on RJ's points, on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
               >
                 RT
+              </button
+              ><button
+                id="rlTog"
+                class="a"
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK, and LV for the lines). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Both ways: over a line (a long) and under a line (a short). Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick."
+              >
+                RL
               </button></span></span
         ></span>
         <span class="grp" title="Main chart"
@@ -2059,6 +2066,7 @@
         showRK = true,
         showRJ = true,
         showRT = true,
+        showRL = true,
         rjC = null,
         rkIc = null;
       /*
@@ -2118,6 +2126,11 @@
       function setShowRK(v) {
         showRK = !!v;
         $("rkTog").className = showRK ? "a" : "";
+        schedule();
+      }
+      function setShowRL(v) {
+        showRL = !!v;
+        $("rlTog").className = showRL ? "a" : "";
         schedule();
       }
       function setShowRT(v) {
@@ -8201,10 +8214,10 @@
                  (a start point: the brick's end; an end point: one
                  size past it). b5: closed 5m candles [t, high, low, close,
                  open] */
-              if (showRJ || showRT) {
+              if (showRJ || showRT || showRL) {
                 const now = NOW(), al = rkAll(), M = 300000,
                   key = [arr.length, arr.length ? arr[arr.length - 1].t : 0,
-                    al.length, TF, Math.floor(now / M)].join("|");
+                    al.length, TF, Math.floor(now / M), lvE.length].join("|");
                 if (!rjC || rjC.k !== key) {
                   const b5 = [], pts = [];
                   arr.forEach((q) => {
@@ -8289,7 +8302,31 @@
                   }
                   if (b5.length) op.forEach((q) =>
                     row(q, b5[b5.length - 1][0], b5[b5.length - 1][3], 1));
-                  rjC = { k: key, pts, tr };
+                  /* RL: rejections on the vipoc lines (lvE), a line
+                     counting for 24 h from the candle after its leg
+                     is confirmed: a candle that opens on one side of
+                     a line, trades to it and closes back on that
+                     side. lp: [time, close, stop: 0.05 brick size
+                     behind the wick] */
+                  const lp = [], lv = lvE.slice().sort((x, y) => x[0] - y[0]);
+                  let la = 0, lb = 0, bi = 0;
+                  for (const b of b5) {
+                    const t = b[0];
+                    while (lb < lv.length && lv[lb][0] <= t) lb++;
+                    while (la < lb && lv[la][0] < t - 86400000) la++;
+                    if (la === lb) continue;
+                    while (bi + 1 < al.length && al[bi + 1][1] <= t) bi++;
+                    const z = al.length ? Math.abs(al[bi][3] - al[bi][2]) : 0;
+                    for (const d of [1, -1]) {
+                      const w = d > 0 ? b[2] : b[1];
+                      let hit = false;
+                      for (let i = la; i < lb && !hit; i++)
+                        hit = lv[i][1].some((p) => (b[4] - p) * d > 0 &&
+                          (b[3] - p) * d > 0 && (w - p) * d <= 0);
+                      if (hit) lp.push([t + M, b[3], w - d * 0.05 * z]);
+                    }
+                  }
+                  rjC = { k: key, pts, tr, lp };
                 }
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
@@ -8331,6 +8368,22 @@
                   });
                   g.setLineDash([]);
                 }
+                if (showRL) rjC.lp.forEach(([t, p, st]) => {
+                  if (t < ta || t > te1) return;
+                  const x = t >= te1 ? px0 : gx(gi(t)), y = Math.round(Y(st)) + 0.5;
+                  g.strokeStyle = g.fillStyle = "#fb8c00";
+                  g.lineWidth = 2;
+                  g.beginPath();
+                  g.moveTo(x - 7, y);
+                  g.lineTo(x + 7, y);
+                  g.stroke();
+                  g.strokeStyle = "#fff";
+                  g.lineWidth = 1;
+                  g.beginPath();
+                  g.arc(x, Y(p), 3, 0, 6.2832);
+                  g.fill();
+                  g.stroke();
+                });
               }
               g.restore();
             }
@@ -10160,7 +10213,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 68;
+      const DEFAULTS_VER = 69;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10205,6 +10258,7 @@
           showRK,
           showRJ,
           showRT,
+          showRL,
           paneH: Object.fromEntries([...document.querySelectorAll(".subp")]
             .map((p) => [p.id, parseInt(p.style.height) || 90])),
           showTD,
@@ -10309,6 +10363,8 @@
           setShowRJ(st.showRJ);
         if (st.dv >= 68 && typeof st.showRT === "boolean")
           setShowRT(st.showRT);
+        if (st.dv >= 69 && typeof st.showRL === "boolean")
+          setShowRL(st.showRL);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -10609,6 +10665,7 @@
       $("rkTog").onclick = () => setShowRK(!showRK);
       $("rjTog").onclick = () => setShowRJ(!showRJ);
       $("rtTog").onclick = () => setShowRT(!showRT);
+      $("rlTog").onclick = () => setShowRL(!showRL);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
