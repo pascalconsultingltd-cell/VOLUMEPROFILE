@@ -574,7 +574,7 @@
               </button
               ><button
                 id="rjTog"
-                class="a"
+                class=""
                 title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside, or a pivot past the start: the candle before made the brick's farthest price so far past its start, this one does not go farther and closes the brick's way (the point is at this second candle's close). Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest price against the brick so far (the highest high of a down brick, the lowest low of an up brick, over every closed 5m candle since the brick is the last one), so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
               >
                 RJ
@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK, and LV for the lines). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK; the lines are LV's, which can be off). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line: a little (0.05 brick size) behind the candle's wick. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -2064,7 +2064,7 @@
          channel (icFor), for rkBack */
       let rkIn = false,
         showRK = true,
-        showRJ = true,
+        showRJ = false,
         showRT = true,
         showRL = true,
         rjC = null,
@@ -8085,10 +8085,10 @@
                 return a - 1;
               },
               gx = (i) => geo[i].x + geo[i].w / 2;
-            /* fl: the finished legs (LV's lines, GB's boxes); LV
+            /* fl: the finished legs (LV's lines, GB's boxes, RL's points); LV
                off: the hovered leg too */
             const hov = leg,
-              fl = !cfg.main || side || !gN || !(showLV || showGB) ? []
+              fl = !cfg.main || side || !gN || !(showLV || showGB || (showRL && showRK)) ? []
                 : zLegs.slice(0, -1).filter((l) => l[1] <= geo[gN - 1].c.t);
             (!cfg.main || side || !gN ? []
               : showLV || !hov || fl.includes(hov) ? fl
@@ -8146,7 +8146,7 @@
                 if (leg === hov)
                   e.px.forEach((q) => lvS.push([a < 0 ? x0 : gx(a),
                     b >= 0 && leg[1] <= end ? gx(b) : px0, q]));
-                if (showGB && fl.includes(leg))
+                if ((showGB || showRL) && fl.includes(leg))
                   lvE.push([leg[2] == null ? leg[1] : leg[2], e.px]);
                 return;
               }
