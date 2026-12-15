@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 size) behind the candle's wick. Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest wick of that brick's start points so far, so it never comes closer. Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8181,7 +8181,8 @@
                  start and closes back inside. Each point's stop, a short
                  red line: at the end, the brick's middle (its start
                  if the close is not past the middle); at the start,
-                 0.05 size behind the candle's wick. b5: closed 5m candles [t, high, low, close,
+                 0.05 size behind the farthest wick of the brick's
+                 start points so far. b5: closed 5m candles [t, high, low, close,
                  open] */
               if (showRJ) {
                 const now = NOW(), al = rkAll(), M = 300000,
@@ -8201,14 +8202,18 @@
                   let i0 = 0;
                   al.forEach(([, t1, o, c, , t2]) => {
                     const s = c > o ? 1 : -1;
+                    let xw = null;
                     while (i0 < b5.length && b5[i0][0] < t1) i0++;
                     for (let i = i0; i < b5.length && b5[i][0] < t2; i++) {
                       const b = b5[i];
                       const w = s > 0 ? b[2] : b[1], mid = (o + c) / 2,
                         e = (b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
                           (w - c) * s <= 0;
+                      if (!e && (b[3] - o) * s > 0 && (w - o) * s < 0)
+                        xw = xw == null ? w : s > 0 ? Math.min(xw, w)
+                          : Math.max(xw, w);
                       if (e || ((b[3] - o) * s > 0 && (w - o) * s < 0))
-                        pts.push([b[0] + M, b[3], !e ? w - s * 0.05 * Math.abs(c - o)
+                        pts.push([b[0] + M, b[3], !e ? xw - s * 0.05 * Math.abs(c - o)
                           : (b[3] - mid) * s > 0 ? mid : o]);
                     }
                   });
