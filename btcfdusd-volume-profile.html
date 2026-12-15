@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). Only the points that would be traded are drawn: one trade at a time, 3 at most on a brick; a point with no trade open is a limit order at its close until the next point or the next brick; the trade ends at its stop, its target or when a brick the other way is known (judged on 5m candles from the oldest loaded one). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest wick of that brick's start points so far, so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest wick of that brick's start points so far, so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8185,8 +8185,7 @@
                  start points so far. Its target, a short green line:
                  the farther of 3 times the risk and the opposite edge
                  (a start point: the brick's end; an end point: one
-                 size past it). Only the traded points are drawn (see
-                 below). b5: closed 5m candles [t, high, low, close,
+                 size past it). b5: closed 5m candles [t, high, low, close,
                  open] */
               if (showRJ) {
                 const now = NOW(), al = rkAll(), M = 300000,
@@ -8222,37 +8221,11 @@
                             : (b[3] - mid) * s > 0 ? mid : o,
                           t3 = b[3] + 3 * (b[3] - st), ed = e ? c + s * z : c;
                         pts.push([b[0] + M, b[3], st, (ed - b[3]) * s <= 0 ? t3
-                          : s > 0 ? Math.max(ed, t3) : Math.min(ed, t3), s, t1, t2]);
+                          : s > 0 ? Math.max(ed, t3) : Math.min(ed, t3)]);
                       }
                     }
                   });
-                  /* only the traded points are kept: one trade at a
-                     time, 3 at most on a brick. A point with no trade
-                     open is the pending order (limit at its close)
-                     until the next point or the next brick; a candle
-                     through it fills it. Out on a candle through the
-                     stop or the target, or once a brick the other way
-                     is known */
-                  const tr = [], cnt = new Map(), lt = { 1: 0, "-1": 0 };
-                  let pos = null, ft = 0, ord = null, k = 0, j = 0;
-                  for (const b of b5) {
-                    const t = b[0];
-                    for (; k < pts.length && pts[k][0] <= t; k++)
-                      if (!pos && (cnt.get(pts[k][5]) || 0) < 3) ord = pts[k];
-                    if (ord && t >= ord[6]) ord = null;
-                    let nw = false;
-                    if (!pos && ord && (ord[4] > 0 ? b[2] < ord[1] : b[1] > ord[1])) {
-                      pos = ord, ft = t, ord = null, nw = true;
-                      cnt.set(pos[5], (cnt.get(pos[5]) || 0) + 1);
-                      tr.push(pos);
-                    }
-                    for (; j < al.length && al[j][1] <= t + M; j++)
-                      lt[al[j][3] > al[j][2] ? 1 : -1] = al[j][1];
-                    if (pos && ((pos[4] > 0 ? b[2] < pos[2] : b[1] > pos[2]) ||
-                      (!nw && (pos[4] > 0 ? b[1] > pos[3] : b[2] < pos[3])) ||
-                      lt[-pos[4]] > ft)) pos = null;
-                  }
-                  rjC = { k: key, pts: tr };
+                  rjC = { k: key, pts };
                 }
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
