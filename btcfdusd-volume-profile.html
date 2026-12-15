@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 size) behind the candle's wick. Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8178,7 +8178,10 @@
                  brick's side, trades back to it and closes beyond it
                  again is a rejection the brick's way: a red point at
                  its close, at the time it closes. So is one that trades past the brick's
-                 start and closes back inside. b5: closed 5m candles [t, high, low, close,
+                 start and closes back inside. Each point's stop, a short
+                 red line: at the end, the brick's middle (its start
+                 if the close is not past the middle); at the start,
+                 0.05 size behind the candle's wick. b5: closed 5m candles [t, high, low, close,
                  open] */
               if (showRJ) {
                 const now = NOW(), al = rkAll(), M = 300000,
@@ -8201,10 +8204,12 @@
                     while (i0 < b5.length && b5[i0][0] < t1) i0++;
                     for (let i = i0; i < b5.length && b5[i][0] < t2; i++) {
                       const b = b5[i];
-                      if (((b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
-                        (s > 0 ? b[2] <= c : b[1] >= c)) ||
-                        ((b[3] - o) * s > 0 && (s > 0 ? b[2] < o : b[1] > o)))
-                        pts.push([b[0] + M, b[3]]);
+                      const w = s > 0 ? b[2] : b[1], mid = (o + c) / 2,
+                        e = (b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
+                          (w - c) * s <= 0;
+                      if (e || ((b[3] - o) * s > 0 && (w - o) * s < 0))
+                        pts.push([b[0] + M, b[3], !e ? w - s * 0.05 * Math.abs(c - o)
+                          : (b[3] - mid) * s > 0 ? mid : o]);
                     }
                   });
                   rjC = { k: key, pts };
@@ -8212,10 +8217,20 @@
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
                 g.lineWidth = 1;
-                rjC.pts.forEach(([t, p]) => {
+                rjC.pts.forEach(([t, p, st]) => {
                   if (t < ta || t > te1) return;
+                  const x = t >= te1 ? px0 : gx(gi(t)),
+                    y = Math.round(Y(st)) + 0.5;
+                  g.strokeStyle = "#e53935";
+                  g.lineWidth = 2;
                   g.beginPath();
-                  g.arc(t >= te1 ? px0 : gx(gi(t)), Y(p), 3, 0, 6.2832);
+                  g.moveTo(x - 7, y);
+                  g.lineTo(x + 7, y);
+                  g.stroke();
+                  g.strokeStyle = "#fff";
+                  g.lineWidth = 1;
+                  g.beginPath();
+                  g.arc(x, Y(p), 3, 0, 6.2832);
                   g.fill();
                   g.stroke();
                 });
