@@ -554,7 +554,7 @@
               ><button
                 id="bxTog"
                 class="a"
-                title="Bell boxes: the VP's numbered bells on the chart, side by side through their day: the first from the day's start, each to half way to the next one's time, the last to the day's end; its price - 1.96 sigma to + 1.96 sigma, with a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells dashed"
+                title="Bell boxes: the VP's numbered bells on the chart, one box per visit: each run of 30-min periods that traded in its value area; its price - 1.96 sigma to + 1.96 sigma, with a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells dashed"
               >
                 BX
               </button
@@ -6078,8 +6078,25 @@
                 9));
             }
             if (rk.length) rkEnd.set(P.dS, rk[rk.length - 1][2]);
+            /* each bell's visits: runs of the periods that traded in
+               its value area (+- 1.036 sigma); a gap of one period
+               away does not split a visit */
+            const sgB = vf / 1.2816,
+              runs = (px) => {
+                const is = new Set();
+                for (let r = Math.floor((px - 1.036 * sgB) / P.step);
+                  r <= Math.floor((px + 1.036 * sgB) / P.step); r++)
+                  (P.rows.get(r) || []).forEach((i) => is.add(i));
+                const o = [];
+                [...is].sort((a, b) => a - b).forEach((i) => {
+                  const l = o[o.length - 1];
+                  if (l && i <= l[1] + 2) l[1] = i;
+                  else o.push([i, i]);
+                });
+                return o;
+              };
             vpBx.set(P.dS, rk.filter((e) => e[0] < 99)
-              .map((e) => [e[0], e[2], e[3], e[5], vf / 1.2816]));
+              .map((e) => [e[0], e[2], e[3], e[5], sgB, runs(e[2])]));
             /* a turn day (its first bell's colour is not the day
                before's last bell's): a gold round on the candle's
                axis, over its highest bell's top (3 sigma) */
@@ -6936,9 +6953,8 @@
             g.restore();
           }
           /* BX (main chart): each day's numbered bells of the VP (P's
-             and D's by age) as boxes side by side: the first from the
-             day's start, each to half way between its time and the
-             next one's, the last to the day's end (today: now); its
+             and D's by age) as boxes, one per visit: each run of 30-min
+             periods that traded in its value area (today: to now); its
              price - 1.96 sigma to + 1.96 sigma, with its POC (its
              price) and value area (+- 1.036 sigma) lines,
              in its number's colour with its number, a D's POC dashed. A past day's are
@@ -6959,11 +6975,9 @@
             g.textAlign = "left";
             g.textBaseline = "top";
             vpBx.forEach((bs, dS) => {
-              const T = bs.map((e) => dS + (e[0] + 0.5) * TPO_MS);
-              bs.forEach(([, px, mv, sd, sg], i) => {
-                const xa = xAt(i ? (T[i - 1] + T[i]) / 2 : dS),
-                  xb = xAt(i + 1 < bs.length ? (T[i] + T[i + 1]) / 2
-                    : Math.min(dS + DAY, NOW())),
+              bs.forEach(([, px, mv, sd, sg, ru], i) => ru.forEach(([i0, i1]) => {
+                const xa = xAt(dS + i0 * TPO_MS),
+                  xb = xAt(Math.min(dS + (i1 + 1) * TPO_MS, NOW())),
                   /* a bell is a normal curve: its POC is its price,
                      its value area (70% of its volume) +- 1.036 sigma */
                   yP = Math.round(Y(px)) + 0.5,
@@ -6991,7 +7005,7 @@
                 g.lineTo(xb, yB);
                 g.stroke();
                 g.fillText(i + 1, xa + 4, y2 + 3);
-              });
+              }));
             });
             g.setLineDash([]);
             g.restore();
