@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK; the lines are LV's, which can be off). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK; the lines are LV's, which can be off). Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -8306,9 +8306,9 @@
                   return tr;
                   };
                   const tr = sim(pts);
-                  /* RL: rejections on the vipoc lines (lvE), a line
-                     counting for 24 h from the candle after its leg
-                     is confirmed: a candle that opens on the brick's
+                  /* RL: rejections on the last confirmed leg's vipoc
+                     lines (lvE), for 24 h at most from the candle
+                     after the leg is confirmed: a candle that opens on the brick's
                      side of a line, trades to it and closes back on
                      that side. lp: [time, close, stop: 0.05 brick size
                      behind its base (see below), target: 3 R, side, its brick,
@@ -8349,7 +8349,8 @@
                         }
                       }
                       let hit = false;
-                      for (let i = la; i < lb && !hit; i++)
+                      // the last confirmed leg's lines only
+                      for (let i = lb - 1; i < lb && !hit; i++)
                         hit = lv[i][1].some((p) => (b[4] - p) * d > 0 &&
                           (b[3] - p) * d > 0 && (wv - p) * d <= 0);
                       if (hit && z) lp.push([t + M, b[3], w - d * 0.05 * z,
