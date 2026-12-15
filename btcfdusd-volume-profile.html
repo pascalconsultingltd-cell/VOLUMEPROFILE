@@ -575,21 +575,21 @@
               ><button
                 id="rjTog"
                 class=""
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside, or a pivot past the start: the candle before made the brick's farthest price so far past its start, this one does not go farther and closes the brick's way (the point is at this second candle's close). Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest price against the brick so far (the highest high of a down brick, the lowest low of an up brick, over every closed 5m candle since the brick is the last one), so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (the bricks are RK's, which can be off). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside, or a pivot past the start: the candle before made the brick's farthest price so far past its start, this one does not go farther and closes the brick's way (the point is at this second candle's close). Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest price against the brick so far (the highest high of a down brick, the lowest low of an up brick, over every closed 5m candle since the brick is the last one), so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
               >
                 RJ
               </button
               ><button
                 id="rtTog"
                 class="a"
-                title="RT: the trades on RJ's points (while RJ is on) and on RL's points (while RL is on), on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick, and none after a winning one on that brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. A box from the entry to the exit, in time and price: blue won, orange lost, grey still open; its bold side is the entry price, and the result in R (1 R = entry to stop) is written at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
+                title="RT: the trades on RJ's points (while RJ is on) and on RL's points (while RL is on), on the main chart (RK can be off). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick, and none after a winning one on that brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. A box from the entry to the exit, in time and price: blue won, orange lost, grey still open; its bold side is the entry price, and the result in R (1 R = entry to stop) is written at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
               >
                 RT
               </button
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK; the lines are LV's, which can be off). Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (the bricks are RK's and the lines LV's; both can be off). Only the lines of the last confirmed leg count, from the candle after it is confirmed until the next leg is (24 hours at most). A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -5095,7 +5095,8 @@
                   volOfDay(d) > 0 && (a.end || d === d1));
               };
             rkM = { days, S: 0, N: 0 };
-            if (!showRK || !rkIn) return rkM;
+            // the bricks are also needed by RJ, RT and RL while RK is off
+            if (!(showRK || showRJ || showRT || showRL) || !rkIn) return rkM;
             rkK.forEach((v, d) => d < d1 && days.set(d, v.out));
             let d = d1, s = null, solid = true;
             if (!ok(d)) return rkM;
@@ -8088,7 +8089,7 @@
             /* fl: the finished legs (LV's lines, GB's boxes, RL's points); LV
                off: the hovered leg too */
             const hov = leg,
-              fl = !cfg.main || side || !gN || !(showLV || showGB || (showRL && showRK)) ? []
+              fl = !cfg.main || side || !gN || !(showLV || showGB || showRL) ? []
                 : zLegs.slice(0, -1).filter((l) => l[1] <= geo[gN - 1].c.t);
             (!cfg.main || side || !gN ? []
               : showLV || !hov || fl.includes(hov) ? fl
@@ -8180,7 +8181,7 @@
             /* RK: the renko's bricks on the candles (see rkRun), as
                on the PF: a box from the time it is known to the time
                the next brick is (the last: to now) */
-            if (cfg.main && !side && gN && showRK) {
+            if (cfg.main && !side && gN && (showRK || showRJ || showRT || showRL)) {
               const ta = geo[0].c.t, tb = geo[gN - 1].c.t,
                 te1 = tb + (gN > 1 ? tb - geo[gN - 2].c.t : 0),
                 xo = (t) => (t < ta ? x0 : t >= te1 ? px0 : gx(gi(t)));
@@ -8188,7 +8189,7 @@
               g.beginPath();
               g.rect(x0, top, px0 - x0, bot - top);
               g.clip();
-              rkAll().forEach(([, t1, o, c, , t2]) => {
+              if (showRK) rkAll().forEach(([, t1, o, c, , t2]) => {
                   const te = Math.min(t2, NOW());
                   if (te < ta || t1 >= te1) return;
                   const xa = xo(t1), xb = Math.max(xa + 2, xo(te)),
