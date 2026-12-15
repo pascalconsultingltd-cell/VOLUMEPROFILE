@@ -589,7 +589,7 @@
               ><button
                 id="rlTog"
                 class="a"
-                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK; the lines are LV's, which can be off). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line: a little (0.05 brick size) behind the farthest price against the brick since it is the last one (the lowest low for an up brick). With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
+                title="RL: rejections on the vipoc lines, on the main chart, as orange points (needs RK; the lines are LV's, which can be off). A line counts from the candle after its leg is confirmed, for 24 hours. A closed 5m candle that opens on one side of a line, trades to it and closes back on that side is a rejection: an orange point at its close, at the time it closes. Only the last brick's way: over a line (a long) while it is an up brick, under a line (a short) while it is a down brick. Its stop, a short orange line, a little (0.05 brick size) behind: the last pivot against the trade in the 4 hours before (for a long, a candle whose low is under the lows of the candle before and the candle after) while the rejecting candle's wick is still in that pivot's zone (up to the highest high of those 3 candles); the candle's own wick once it is clear of that zone. With RT on, their trades are drawn too, as RT's: one open trade a brick, 3 at most on a brick, out at the stop, at 3 R, or when a brick against the trade is known."
               >
                 RL
               </button></span></span
@@ -8311,13 +8311,12 @@
                      is confirmed: a candle that opens on the brick's
                      side of a line, trades to it and closes back on
                      that side. lp: [time, close, stop: 0.05 brick size
-                     behind the brick's farthest price against it so
-                     far, target: 3 R, side, its brick,
+                     behind its base (see below), target: 3 R, side, its brick,
                      the brick's end]; their trades as RT's: ltr */
                   const lp = [], lv = lvE.slice().sort((x, y) => x[0] - y[0]);
                   let la = 0, lb = 0, bi = 0, xk = -1, xb = 0;
-                  for (const b of b5) {
-                    const t = b[0];
+                  for (let n = 0; n < b5.length; n++) {
+                    const b = b5[n], t = b[0];
                     while (lb < lv.length && lv[lb][0] <= t) lb++;
                     while (la < lb && lv[la][0] < t - 86400000) la++;
                     if (!al.length) continue;
@@ -8329,7 +8328,26 @@
                       if (bi !== xk) (xk = bi), (xb = wv);
                       else xb = d > 0 ? Math.min(xb, wv) : Math.max(xb, wv);
                       if (la === lb) continue;
-                      const w = xb;
+                      /* the stop's base: the last pivot against the
+                         trade in the 4 h before (a candle whose low,
+                         for a long, is under its 2 neighbours'); its
+                         zone runs to the highest high of those 3
+                         candles. Wick still in the zone: the
+                         pivot (or the wick if farther); wick clear of
+                         it: the wick. No pivot: xb */
+                      const va = (k) => (d > 0 ? b5[k][2] : b5[k][1]),
+                        vo = (k) => (d > 0 ? b5[k][1] : b5[k][2]);
+                      let w = xb;
+                      for (let j = n - 1; j >= 1 && j >= n - 48; j--) {
+                        const v = va(j);
+                        if ((v - va(j - 1)) * d < 0 && (v - va(j + 1)) * d < 0) {
+                          const zt = [j - 1, j, j + 1].map(vo)
+                            .reduce((x, y) => (d > 0 ? Math.max(x, y) : Math.min(x, y)));
+                          w = (wv - zt) * d > 0 ? wv
+                            : d > 0 ? Math.min(v, wv) : Math.max(v, wv);
+                          break;
+                        }
+                      }
                       let hit = false;
                       for (let i = la; i < lb && !hit; i++)
                         hit = lv[i][1].some((p) => (b[4] - p) * d > 0 &&
