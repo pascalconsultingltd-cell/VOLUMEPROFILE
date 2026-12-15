@@ -561,7 +561,7 @@
               ><button
                 id="b2Tog"
                 class="a"
-                title="B2 (bell v2): BX's boxes numbered and coloured by birth, the 30m close where the live bells first show each one (as TS: a bell within half a vol of one already born is that one), green over the bell born before it, black under; the VP keeps its numbers by age"
+                title="B2, time bells (in place of BX's boxes): the day cut in time, one bell after the other. A bell lasts while each half hour's mean price (by volume) stays in its box (its mean so far +- 1.96 sigma); 3 half hours in a row out on the same side = a new bell from the first of them, so known 90 min after its start. Green: above the bell before it, black: under. Thick line = its mean, dotted = its value area (+- 1.036 sigma); dashed = still open. A closed bell never changes. Off: BX's own boxes"
               >
                 B2
               </button
@@ -3132,7 +3132,7 @@
          day -> its bells by age, [age, price, move, side, sigma]
          (from the VP's draw) */
       let showBX = true,
-        /* B2: BX by birth (bell v2) */
+        /* B2: the time bells, in place of BX's boxes */
         showB2 = true;
       const vpBx = new Map();
       function setShowB2(v) {
@@ -3140,31 +3140,87 @@
         $("b2Tog").className = showB2 ? "a" : "";
         schedule();
       }
-      /* bell v2: each of a day's bells (bs, by age) -> [birth rank,
-         move vs the bell born before it]; births from the live
-         bells at each 30m close (blDay), as TS; null: no states */
-      function bellV2(dS, bs) {
-        const bl = blDay(dS), vf = volOfDay(dS), reg = [];
-        if (!(vf > 0) || bl[1] === undefined) return null;
-        for (let i = 1; i <= 48 && bl[i] !== undefined; i++)
-          for (let j = bl[i].length - 1; j >= 0; j--) {
-            const m = reg.find((x) => Math.abs(x.px - bl[i][j]) < 0.5 * vf);
-            if (m) m.px = bl[i][j];
-            else reg.push({ px: bl[i][j], born: i });
+      /* B2, the time bells of a day: one after the other in time,
+         never merged by price. Clock half hours, each one's mean
+         price (5m h + l + c / 3, weighted by the BTCUSDT volume);
+         a bell lasts while it stays in the bell's box (the bell's
+         mean so far +- 1.96 sigma); 3 in a row out on one side =
+         a new bell from the first of them, known 90 min after it.
+         Those waiting out are in no bell yet, so a closed bell
+         never changes; a day starts a new one. -> { z: [[start,
+         end, price, move vs the bell before], ...] or null, n: half
+         hours done }; the last is the open one (its end: so far) */
+      const tbC = new Map();
+      function timeBells(dS) {
+        const H = 1800000, now = NOW(), vf = volOfDay(dS),
+          n = Math.min(48, Math.floor((now - dS) / H)), e = tbC.get(dS);
+        if (e && e.n === n) return e;
+        /* the day's first candle in, or nothing: no bell from a part */
+        if (!(vf > 0) || n < 1 || !k5.length || k5[0].t > dS) return null;
+        const at = (a, f, t) => {
+            let i = 0, j = a.length;
+            while (i < j) {
+              const m = (i + j) >> 1;
+              if (f(a[m]) < t) i = m + 1;
+              else j = m;
+            }
+            return i;
+          },
+          U = usdtM, uE = U.length ? U[U.length - 1][0] + 60000 : 0, P = [];
+        let k = at(k5, (c) => c.t, dS), u = at(U, (q) => q[0], dS);
+        if (!U.length || U[0][0] > dS) return loadUsdtM(), null;
+        for (let i = 0; i < n; i++) {
+          const tE = dS + (i + 1) * H;
+          /* its volume and its candles all in, else wait */
+          if (uE < tE) { loadUsdtM(); break; }
+          let m = 0, s = 0, v = 0;
+          for (; k < k5.length && k5[k].t < tE; k++) {
+            const c = k5[k];
+            let q = 0;
+            for (; u < U.length && U[u][0] < c.t + 3e5; u++)
+              if (U[u][0] >= c.t) q += U[u][3];
+            if (![c.h, c.l, c.c].every(Number.isFinite)) continue;
+            m++;
+            s += (c.h + c.l + c.c) / 3 * q;
+            v += q;
           }
-        const bo = bs.map((e, k) => {
-            const r = reg.reduce((a, x) => !a || Math.abs(x.px - e[1]) <
-              Math.abs(a.px - e[1]) ? x : a, null);
-            return [r && Math.abs(r.px - e[1]) < 0.5 * vf ? r.born : 99, k];
-          }).sort((a, b) => a[0] - b[0] || a[1] - b[1]),
-          out = [];
-        let q0 = (blDay(dS - 864e5)[48] || []).slice(-1)[0];
-        bo.forEach(([, k], n) => {
-          const px = bs[k][1];
-          out[k] = [n + 1, q0 == null ? 0 : px >= q0 ? 1 : -1];
-          q0 = px;
-        });
-        return out;
+          if (m < 6 && now < tE + 3e5) break;
+          if (v > 0) P.push([tE - H, s / v, v]);
+        }
+        if (!P.length) return null;
+        const mu = (a, b) => {
+            let s = 0, v = 0;
+            for (let i = a; i < b; i++) s += P[i][1] * P[i][2], v += P[i][2];
+            return s / v;
+          },
+          R = 1.96 * vf / 1.2816, seg = [0];
+        let w = 0, sd = 0;
+        for (let i = 1; i < P.length; i++) {
+          const x = P[i][1] - mu(seg[seg.length - 1], i - w),
+            o = x > R ? 1 : x < -R ? -1 : 0;
+          w = o ? (o === sd ? w + 1 : 1) : 0;
+          sd = o;
+          if (w === 3) seg.push(i - 2), w = sd = 0;
+        }
+        const y = timeBellsLast(dS);
+        let p0 = y;
+        const z = seg.map((a, j) => {
+            const b = j + 1 < seg.length ? seg[j + 1] : P.length - w,
+              p = mu(a, b), r = [P[a][0], P[b - 1][0] + H, p,
+                p0 == null ? 0 : p >= p0 ? 1 : -1];
+            p0 = p;
+            return r;
+          }),
+          r = { z, n: P[P.length - 1][0] + H === dS + n * H && y != null ? n : -1 };
+        tbC.set(dS, r);
+        return r;
+      }
+      /* the day before's last time bell, null: not loaded */
+      function timeBellsLast(dS) {
+        const d = prevDay(dS);
+        if (!k5.length || k5[0].t > d) return null;
+        const e = timeBells(d);
+        return e ? e.z[e.z.length - 1][2] : null;
       }
       function setShowBX(v) {
         showBX = !!v;
@@ -6998,8 +7054,10 @@
              price - 1.96 sigma to + 1.96 sigma, with its POC (its
              price) and value area (+- 1.036 sigma) lines,
              in its number's colour with its number, a D's POC dashed. A past day's are
-             fixed, today's follow the VP */
-          if (cfg.main && showBX && !side && geo.length) {
+             fixed, today's follow the VP.
+             B2 on: the time bells instead (timeBells), one box each;
+             the open one dashed, to its last half hour decided */
+          if (cfg.main && (showBX || showB2) && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
               xAt = (t) => {
                 const o = geoAt(t);
@@ -7014,12 +7072,9 @@
             g.font = "bold 11px ui-monospace,Menlo,monospace";
             g.textAlign = "left";
             g.textBaseline = "top";
-            vpBx.forEach((bs, dS) => {
-              const v2 = showB2 && bellV2(dS, bs);
-              bs.forEach(([, px, mv0, sd, sg, ru], i0_) => ru.forEach(([i0, i1]) => {
-                const i = v2 ? v2[i0_][0] - 1 : i0_, mv = v2 ? v2[i0_][1] : mv0;
-                const xa = xAt(dS + i0 * TPO_MS),
-                  xb = xAt(Math.min(dS + (i1 + 1) * TPO_MS, NOW())),
+            const box = (i, ta, tb, px, mv, sd, sg) => {
+                const xa = xAt(ta),
+                  xb = xAt(Math.min(tb, NOW())),
                   /* a bell is a normal curve: its POC is its price,
                      its value area (70% of its volume) +- 1.036 sigma */
                   yP = Math.round(Y(px)) + 0.5,
@@ -7047,8 +7102,17 @@
                 g.lineTo(xb, yB);
                 g.stroke();
                 g.fillText(i + 1, xa + 4, y2 + 3);
-              }));
-            });
+              };
+            if (showB2)
+              for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
+                const e = timeBells(d);
+                if (e) e.z.forEach(([a, b, p, m], i) => box(i, a, b, p, m,
+                  i === e.z.length - 1 && d + DAY > NOW() ? -1 : 1,
+                  volOfDay(d) / 1.2816));
+              }
+            else vpBx.forEach((bs, dS) => bs.forEach(([, px, mv, sd, sg, ru], i) =>
+              ru.forEach(([i0, i1]) => box(i, dS + i0 * TPO_MS,
+                dS + (i1 + 1) * TPO_MS, px, mv, sd, sg))));
             g.setLineDash([]);
             g.restore();
           }
@@ -10435,7 +10499,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 72;
+      const DEFAULTS_VER = 73;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10596,7 +10660,7 @@
           setShowRL(st.showRL);
         if (st.dv >= 70 && typeof st.showSW === "boolean")
           setShowSW(st.showSW);
-        if (st.dv >= 72 && typeof st.showB2 === "boolean")
+        if (st.dv >= 73 && typeof st.showB2 === "boolean")
           setShowB2(st.showB2);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
