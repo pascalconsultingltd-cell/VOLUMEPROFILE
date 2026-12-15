@@ -596,7 +596,7 @@
               ><button
                 id="swTog"
                 class="a"
-                title="SW: swing breaks, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, a swing (a closed 5m candle whose low, in a red brick, is under the lows of the candles on either side; highs in a green brick) formed in that brick and then broken by a candle's close the brick's way is a point at that close. Each brick has 3 stop levels: its end, its middle and its start, each with 0.05 brick size margin. A trade's stop is the nearest level behind its entry; a new trade on the same brick must use a level farther than the one before, so 3 trades at most. Trades drawn by RT, with the same exits as RL's (target half 3 R, rest the farther of 3 R and the opposite edge; maker limit at the entry after +1 R; out when a brick the other way is known; none after a win on the brick)."
+                title="SW: swing orders, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, each swing against it (in a red brick a closed 5m candle whose high is above the highs of the candles on either side; lows in a green brick) is a point: a maker limit at the swing's price (a sell in a red brick), placed once the next candle has closed and waiting until the next swing or the brick's end; filled when the price trades through it. Each brick has 3 stop levels: its end, its middle and its start, each with 0.05 brick size margin. A trade's stop is the nearest level behind its entry; a new trade on the same brick must use a level farther than the one before, so 3 trades at most. Trades drawn by RT, with the same exits as RL's (target half 3 R, rest the farther of 3 R and the opposite edge; maker limit at the entry after +1 R; out when a brick the other way is known; none after a win on the brick)."
               >
                 SW
               </button></span></span
@@ -8423,19 +8423,18 @@
                   /* SW points: [time, entry, -, -, way, brick, brick end,
                      stop levels, brick size, brick end price] */
                   const sp = [];
-                  for (let n = 2, bi = 0, sk = -1, sw = null; n < b5.length && al.length; n++) {
-                    const b = b5[n], t = b[0];
+                  for (let n = 2, bi = 0; n < b5.length && al.length; n++) {
+                    const t = b5[n][0];
                     while (bi + 1 < al.length && al[bi + 1][1] <= t) bi++;
                     if (al[bi][1] > t) continue;
                     const o = al[bi][2], c = al[bi][3], d = c > o ? 1 : -1, z = Math.abs(c - o),
-                      v = (k) => (d > 0 ? b5[k][1] : b5[k][2]);
-                    if (bi !== sk) (sk = bi), (sw = null);
-                    if (sw != null && (b[3] - sw) * d > 0) {
-                      if (z) sp.push([t + M, b[3], null, null, d, al[bi][1], al[bi][5], [c, (o + c) / 2, o], z, c]);
-                      sw = null;
-                    }
-                    // the candle before is a swing once this one has closed
-                    if (b5[n - 1][0] >= al[bi][1] && (v(n - 1) - v(n - 2)) * d > 0 && (v(n - 1) - v(n)) * d > 0) sw = v(n - 1);
+                      v = (k) => (d > 0 ? b5[k][2] : b5[k][1]);
+                    /* the candle before is a swing against the brick (a
+                       high in a red brick) once this one has closed: a
+                       limit order at its price, waiting for the price to
+                       come back */
+                    if (z && b5[n - 1][0] >= al[bi][1] && (v(n - 1) - v(n - 2)) * d < 0 && (v(n - 1) - v(n)) * d < 0)
+                      sp.push([t + M, v(n - 1), null, null, d, al[bi][1], al[bi][5], [c, (o + c) / 2, o], z, c]);
                   }
                   rjC = { k: key, pts, tr, lp, ltr: sim(lp, 1), sp, str: sim(sp, 2) };
                 }
