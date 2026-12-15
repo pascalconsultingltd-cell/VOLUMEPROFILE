@@ -582,7 +582,7 @@
               ><button
                 id="rtTog"
                 class="a"
-                title="RT: the trades on RJ's points, on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
+                title="RT: the trades on RJ's points (while RJ is on) and on RL's points (while RL is on), on the main chart (needs RK). One open trade a brick (trades of different bricks can be open together), 3 at most on a brick. A point with no trade open on its brick is a limit order at its close until the next point or the next brick; a later 5m candle through it fills it. Half is taken at 3 R; the other half (the whole trade before 3 R) is out at its stop, at its target, or at the close of the candle after which a brick the other way is known. The result shown is the two halves together. Dashed line from the entry to the exit, green won, red lost, grey still open, with the result in R (1 R = entry to stop) at the exit. Judged on closed 5m candles from the oldest loaded one, the stop first when one candle holds both."
               >
                 RT
               </button
@@ -8362,7 +8362,7 @@
                   g.textBaseline = "middle";
                   g.textAlign = "left";
                   g.setLineDash([5, 3]);
-                  (showRL ? rjC.tr.concat(rjC.ltr) : rjC.tr).forEach(([t0, p0, t1, p1, r, op]) => {
+                  (showRJ ? rjC.tr : []).concat(showRL ? rjC.ltr : []).forEach(([t0, p0, t1, p1, r, op]) => {
                     if (t1 < ta || t0 > te1) return;
                     const x0 = gx(gi(Math.max(t0, ta))), x1 = gx(gi(Math.min(t1, te1)));
                     g.strokeStyle = g.fillStyle = op ? "#787b86" : r > 0 ? "#089981" : "#e53935";
