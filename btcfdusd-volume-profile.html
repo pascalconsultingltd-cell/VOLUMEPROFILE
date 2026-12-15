@@ -596,7 +596,7 @@
               ><button
                 id="swTog"
                 class="a"
-                title="SW: swing orders, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, each swing against it (in a red brick a closed 5m candle whose high is above the highs of the candles on either side; lows in a green brick) is a point: a maker limit at the swing's price (a sell in a red brick), placed once the next candle has closed and waiting until the next swing or the brick's end; filled when the price trades through it. Each brick has 3 stop levels: its end, its middle and its start, each with 0.05 brick size margin. A trade's stop is the nearest level behind its entry; a new trade on the same brick must use a level farther than the one before, so 3 trades at most. Trades drawn by RT, with the same exits as RL's (target half 3 R, rest the farther of 3 R and the opposite edge; maker limit at the entry after +1 R; out when a brick the other way is known; none after a win on the brick)."
+                title="SW: swing orders, on the main chart, as purple points (the bricks are RK's, which can be off). While a brick is the last one, each swing against it (in a red brick a closed 5m candle whose high is above the highs of the candles on either side; lows in a green brick) is a point: a maker limit at the swing's price (a sell in a red brick), placed once the next candle has closed and waiting until the next swing or the brick's end; filled when the price trades through it. Each brick has 3 stop levels: its end, its middle and its start, each with 0.05 brick size margin. A trade's stop is the nearest level behind its entry; an entry beyond the brick's start has its stop a third of a brick behind it; a new trade on the same brick must use a level farther than the one before, so 3 trades at most. Trades drawn by RT, with the same exits as RL's (target half 3 R, rest the farther of 3 R and the opposite edge; maker limit at the entry after +1 R; out when a brick the other way is known; none after a win on the brick)."
               >
                 SW
               </button></span></span
@@ -8295,9 +8295,12 @@
                        levels (end, middle, start) behind the entry and
                        farther than the brick's last one; none: no trade */
                     zp = (p) => {
-                      const ls = lsm.get(p[5]), L = p[7].find((v) => (p[1] - v) * p[4] > 0 && (ls == null || (ls - v) * p[4] > 0));
-                      if (L == null) return null;
-                      const sp = L - p[4] * 0.05 * p[8], t3 = p[1] + 3 * (p[1] - sp),
+                      const ls = lsm.get(p[5]), ok = (v) => ls == null || (ls - v) * p[4] > 0,
+                        // filled beyond the brick's start: the stop is a third of a brick behind the entry
+                        out = (p[1] - p[7][2]) * p[4] < 0, L = out ? p[1] - p[4] * p[8] / 3
+                          : p[7].find((v) => (p[1] - v) * p[4] > 0 && ok(v));
+                      if (L == null || !ok(L)) return null;
+                      const sp = out ? L : L - p[4] * 0.05 * p[8], t3 = p[1] + 3 * (p[1] - sp),
                         ed = (p[9] - p[1]) * p[4] > 0 ? p[9] : p[9] + p[4] * p[8];
                       lsm.set(p[5], L);
                       return [p[0], p[1], sp, (ed - p[1]) * p[4] <= 0 ? t3
@@ -8497,7 +8500,8 @@
                 }
                 if (showSW) rjC.sp.forEach(([t, p, , , d, , , lv]) => {
                   if (t < ta || t > te1) return;
-                  const x = t >= te1 ? px0 : gx(gi(t)), L = lv.find((v) => (p - v) * d > 0);
+                  const x = t >= te1 ? px0 : gx(gi(t)),
+                    L = (p - lv[2]) * d < 0 ? p - (d * Math.abs(lv[2] - lv[0])) / 3 : lv.find((v) => (p - v) * d > 0);
                   g.strokeStyle = g.fillStyle = "#8e24aa";
                   g.lineWidth = 2;
                   if (L != null) {
