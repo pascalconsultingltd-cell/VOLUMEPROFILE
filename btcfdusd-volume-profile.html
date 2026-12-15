@@ -554,7 +554,7 @@
               ><button
                 id="bxTog"
                 class="a"
-                title="Bell boxes: the VP's numbered bells on the chart, side by side through their day: the first from the day's start, each to half way to the next one's time, the last to the day's end; a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells' POC dashed"
+                title="Bell boxes: the VP's numbered bells on the chart, side by side through their day: the first from the day's start, each to half way to the next one's time, the last to the day's end; its price - 1.96 sigma to + 1.96 sigma, with a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells dashed"
               >
                 BX
               </button
@@ -6939,7 +6939,8 @@
              and D's by age) as boxes side by side: the first from the
              day's start, each to half way between its time and the
              next one's, the last to the day's end (today: now); its
-             POC (its price) and value area (+- 1.036 sigma) lines,
+             price - 1.96 sigma to + 1.96 sigma, with its POC (its
+             price) and value area (+- 1.036 sigma) lines,
              in its number's colour with its number, a D's POC dashed. A past day's are
              fixed, today's follow the VP */
           if (cfg.main && showBX && !side && geo.length) {
@@ -6966,6 +6967,7 @@
                   /* a bell is a normal curve: its POC is its price,
                      its value area (70% of its volume) +- 1.036 sigma */
                   yP = Math.round(Y(px)) + 0.5,
+                  y2 = Y(px + 1.96 * sg), y3 = Y(px - 1.96 * sg),
                   yT = Math.round(Y(px + 1.036 * sg)) + 0.5,
                   yB = Math.round(Y(px - 1.036 * sg)) + 0.5;
                 if (xb <= xa) return;
@@ -6973,6 +6975,8 @@
                   : mv < 0 ? "#000" : "#8a94a3";
                 g.globalAlpha = 0.65;
                 g.setLineDash(sd < 0 ? [5, 4] : []);
+                g.lineWidth = 1.5;
+                g.strokeRect(xa, y2, xb - xa, y3 - y2);
                 g.lineWidth = 2;
                 g.beginPath();
                 g.moveTo(xa, yP);
@@ -6986,7 +6990,7 @@
                 g.moveTo(xa, yB);
                 g.lineTo(xb, yB);
                 g.stroke();
-                g.fillText(i + 1, xa + 4, yT + 3);
+                g.fillText(i + 1, xa + 4, y2 + 3);
               });
             });
             g.setLineDash([]);
@@ -8058,9 +8062,9 @@
                 && xh.tpo ? mx : null,
               pOf = (t) => profs.find((q) => q.show &&
                 q.poc != null && t >= q.dS && t < q.dS + 864e5),
-              /* its zigzag leg's periods; no leg: its own */
-              leg = tc != null &&
-                zLegs.find(([a, b]) => tc >= a && tc <= b);
+              /* the hovered candle's own period only: no zigzag leg
+                 highlighted on hover (its periods, its vipocs) */
+              leg = false;
             /* periods per day (drawn days only) */
             const vb = new Map(),
               add = (P, t) => {
