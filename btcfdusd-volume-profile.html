@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's wick. Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's wick. So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8177,7 +8177,8 @@
                  level; a closed 5m candle that opens beyond it on the
                  brick's side, trades back to it and closes beyond it
                  again is a rejection the brick's way: a red point at
-                 its wick. b5: closed 5m candles [t, high, low, close,
+                 its wick. So is one that trades past the brick's
+                 start and closes back inside. b5: closed 5m candles [t, high, low, close,
                  open] */
               if (showRJ) {
                 const now = NOW(), al = rkAll(), M = 300000,
@@ -8200,8 +8201,9 @@
                     while (i0 < b5.length && b5[i0][0] < t1) i0++;
                     for (let i = i0; i < b5.length && b5[i][0] < t2; i++) {
                       const b = b5[i];
-                      if ((b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
-                        (s > 0 ? b[2] <= c : b[1] >= c))
+                      if (((b[4] - c) * s > 0 && (b[3] - c) * s > 0 &&
+                        (s > 0 ? b[2] <= c : b[1] >= c)) ||
+                        ((b[3] - o) * s > 0 && (s > 0 ? b[2] < o : b[1] > o)))
                         pts.push([b[0], s > 0 ? b[2] : b[1], s]);
                     }
                   });
