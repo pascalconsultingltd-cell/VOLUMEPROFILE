@@ -575,7 +575,7 @@
               ><button
                 id="rjTog"
                 class="a"
-                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest wick of that brick's start points so far, so it never comes closer. Closed candles only: a point never changes"
+                title="RJ: rejections on the main chart, as red points (needs RK). While a brick is the last one, its end (the top of an up brick, the bottom of a down brick) is the level. A closed 5m candle that opens beyond the level on the brick's side, trades back to it and closes beyond it again is a rejection the brick's way: a red point at that candle's close, at the time it closes (when it is known). So is a closed 5m candle that trades past the brick's start (the bottom of an up brick) and closes back inside. Each point has its stop, a short red line at the same time: for a rejection at the brick's end, the brick's middle; for one at its start, a little (0.05 brick size) behind the farthest wick of that brick's start points so far, so it never comes closer. Each point also has its target, a short green line: the farther of 3 times the risk (close to stop) and the opposite edge (for a point at the brick's start: the brick's end; for one at its end: one brick size past it). Closed candles only: a point never changes"
               >
                 RJ
               </button></span></span
@@ -8182,7 +8182,10 @@
                  red line: at the end, the brick's middle (its start
                  if the close is not past the middle); at the start,
                  0.05 size behind the farthest wick of the brick's
-                 start points so far. b5: closed 5m candles [t, high, low, close,
+                 start points so far. Its target, a short green line:
+                 the farther of 3 times the risk and the opposite edge
+                 (a start point: the brick's end; an end point: one
+                 size past it). b5: closed 5m candles [t, high, low, close,
                  open] */
               if (showRJ) {
                 const now = NOW(), al = rkAll(), M = 300000,
@@ -8212,9 +8215,14 @@
                       if (!e && (b[3] - o) * s > 0 && (w - o) * s < 0)
                         xw = xw == null ? w : s > 0 ? Math.min(xw, w)
                           : Math.max(xw, w);
-                      if (e || ((b[3] - o) * s > 0 && (w - o) * s < 0))
-                        pts.push([b[0] + M, b[3], !e ? xw - s * 0.05 * Math.abs(c - o)
-                          : (b[3] - mid) * s > 0 ? mid : o]);
+                      if (e || ((b[3] - o) * s > 0 && (w - o) * s < 0)) {
+                        const z = Math.abs(c - o),
+                          st = !e ? xw - s * 0.05 * z
+                            : (b[3] - mid) * s > 0 ? mid : o,
+                          t3 = b[3] + 3 * (b[3] - st), ed = e ? c + s * z : c;
+                        pts.push([b[0] + M, b[3], st, (ed - b[3]) * s <= 0 ? t3
+                          : s > 0 ? Math.max(ed, t3) : Math.min(ed, t3)]);
+                      }
                     }
                   });
                   rjC = { k: key, pts };
@@ -8222,16 +8230,18 @@
                 g.fillStyle = "#e53935";
                 g.strokeStyle = "#fff";
                 g.lineWidth = 1;
-                rjC.pts.forEach(([t, p, st]) => {
+                rjC.pts.forEach(([t, p, st, tg]) => {
                   if (t < ta || t > te1) return;
-                  const x = t >= te1 ? px0 : gx(gi(t)),
-                    y = Math.round(Y(st)) + 0.5;
-                  g.strokeStyle = "#e53935";
+                  const x = t >= te1 ? px0 : gx(gi(t));
                   g.lineWidth = 2;
-                  g.beginPath();
-                  g.moveTo(x - 7, y);
-                  g.lineTo(x + 7, y);
-                  g.stroke();
+                  [[st, "#e53935"], [tg, "#089981"]].forEach(([v, col]) => {
+                    const y = Math.round(Y(v)) + 0.5;
+                    g.strokeStyle = col;
+                    g.beginPath();
+                    g.moveTo(x - 7, y);
+                    g.lineTo(x + 7, y);
+                    g.stroke();
+                  });
                   g.strokeStyle = "#fff";
                   g.lineWidth = 1;
                   g.beginPath();
