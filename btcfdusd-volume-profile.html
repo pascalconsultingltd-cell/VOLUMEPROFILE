@@ -573,6 +573,13 @@
                 NT
               </button
               ><button
+                id="zbTog"
+                class="a"
+                title="ZB, the time bells' zigzag: a run of up bells (green) ends at its highest high, a run of down bells (black) at its lowest low. A turn is fixed once the other way's bell is known (90 min after its start) and never changes; the leg still running is dashed"
+              >
+                ZB
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -3149,8 +3156,15 @@
         /* B2: the time bells, in place of BX's boxes */
         showB2 = true,
         /* NT: the main chart's neat view */
-        showNT = true;
+        showNT = true,
+        /* ZB: the time bells' zigzag */
+        showZB = true;
       const vpBx = new Map();
+      function setShowZB(v) {
+        showZB = !!v;
+        $("zbTog").className = showZB ? "a" : "";
+        schedule();
+      }
       function setShowNT(v) {
         showNT = !!v;
         $("ntTog").className = showNT ? "a" : "";
@@ -7403,6 +7417,50 @@
               g.fillRect(x + 1, yT, Math.max(1, w - 2), hB);
               g.restore();
             });
+          /* ZB: runs of up bells end at their highest high, of down bells
+             at their lowest low (5m candles); a turn is fixed once the
+             other way's bell is known, the last leg dashed (still running) */
+          if (showZB && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1],
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > gZ.c.t + iv ? gZ.x + gZ.w + sw * (t - gZ.c.t - iv) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })(),
+              pv = [];
+            for (let d = dayOf(gA.c.t) - 2 * DAY; d <= gZ.c.t; d += DAY) {
+              const e = timeBells(d);
+              if (e) e.z.forEach(([a, b, , m]) => {
+                if (!m) return;
+                let i = 0, j = k5.length, x = null;
+                while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a) i = h + 1; else j = h; }
+                for (; i < k5.length && k5[i].t < b; i++) {
+                  const v = m > 0 ? k5[i].h : k5[i].l;
+                  if (Number.isFinite(v) && (!x || (m > 0 ? v > x[1] : v < x[1]))) x = [k5[i].t + 15e4, v];
+                }
+                if (!x) return;
+                const q = pv[pv.length - 1];
+                if (q && q[2] === m) { if (m > 0 ? x[1] > q[1] : x[1] < q[1]) q[0] = x[0], q[1] = x[1]; }
+                else pv.push([x[0], x[1], m]);
+              });
+            }
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
+            g.clip();
+            g.lineWidth = 2;
+            g.globalAlpha = 0.85;
+            for (let i = 1; i < pv.length; i++) {
+              const [ta, pa] = pv[i - 1], [tb, pb, m] = pv[i];
+              if (tb < gA.c.t || ta > gZ.c.t + iv) continue;
+              g.strokeStyle = m > 0 ? "#0a7f2e" : "#000";
+              g.setLineDash(i === pv.length - 1 ? [6, 4] : []);
+              g.beginPath();
+              g.moveTo(xO(ta), Y(pa));
+              g.lineTo(xO(tb), Y(pb));
+              g.stroke();
+            }
+            g.restore();
+            g.setLineDash([]);
+          }
           /* NT: where each bell was known */
           if (neat) ntTri.forEach(([x, y, col, s]) => {
             if (x > px0 - 6 || y < top + 8 || y > bot - 8) return;
@@ -10637,7 +10695,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 75;
+      const DEFAULTS_VER = 76;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10672,6 +10730,7 @@
           showB2,
           showNT,
           showFL,
+          showZB,
           showBZ,
           showOI,
           showTO,
@@ -10806,6 +10865,8 @@
           setShowNT(st.showNT);
         if (st.dv >= 75 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
+        if (st.dv >= 76 && typeof st.showZB === "boolean")
+          setShowZB(st.showZB);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11113,6 +11174,7 @@
       $("b2Tog").onclick = () => setShowB2(!showB2);
       $("ntTog").onclick = () => setShowNT(!showNT);
       $("flTog").onclick = () => setShowFL(!showFL);
+      $("zbTog").onclick = () => setShowZB(!showZB);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
