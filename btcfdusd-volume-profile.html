@@ -589,7 +589,7 @@
               ><button
                 id="phTog"
                 class="a"
-                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, one brick a day, the count at its left"
+                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, one brick a day (20 px, narrower when the longest row in view would pass 35% of the chart), the count at its left"
               >
                 PH
               </button
@@ -7553,8 +7553,12 @@
             });
             g.restore();
             if (showPH && ph.size) {
-              const mx = Math.max(...ph.values()),
-                bw = Math.min(6, (0.35 * (px0 - x0)) / mx);
+              /* a brick 20 px, less when the longest row in view would
+                 pass 35% of the chart */
+              const yr = (r) => (Y(r * stP) + Y((r + 1) * stP)) / 2,
+                inV = [...ph].filter(([r]) => yr(r) >= top && yr(r) <= bot),
+                mx = Math.max(1, ...inV.map(([, n]) => n)),
+                bw = Math.min(20, (0.35 * (px0 - x0)) / mx);
               g.save();
               g.font = "10px ui-monospace,Menlo,monospace";
               g.textAlign = "right";
@@ -7562,7 +7566,7 @@
               ph.forEach((n, r) => {
                 const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2;
                 if (yc < top || yc > bot) return;
-                const h = Math.max(2, Math.abs(y1 - y2) - 1), w = n * bw;
+                const h = Math.max(6, Math.abs(y1 - y2) - 1), w = n * bw;
                 g.fillStyle = "rgba(142,36,170,.45)";
                 g.fillRect(px0 - w, yc - h / 2, w, h);
                 g.fillStyle = "#6a1b9a";
