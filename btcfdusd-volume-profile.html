@@ -596,7 +596,7 @@
               ><button
                 id="drTog"
                 class="a"
-                title="DR: the 09:30 - 10:30 New York range, Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday (about 145 sessions each): blue box = the deepest pullback, green box = the farthest extension, each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
+                title="DR: the 09:30 - 10:30 New York range, Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday (about 145 sessions each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
               >
                 DR
               </button
@@ -3286,13 +3286,15 @@
          145 sessions each: weekday (1 Monday), how often the other side held
          to 16:00 (%), then the 25 / 50 / 75% points of the deepest pullback
          (SD from the IDR edge), its minutes after the confirmation, the
-         farthest extension (SD) and its minutes */
+         farthest extension (SD) and its minutes; last, the extension after the
+         deepest pullback (from its candle to 16:00, SD, may stay below the edge)
+         and its minutes after the confirmation */
       const DR_T = [
-        [1, 83, [-0.85, -0.38, -0.03], [31, 102, 218], [0.53, 0.95, 1.68], [21, 105, 218]],
-        [2, 83, [-0.95, -0.27, -0.07], [35, 80, 225], [0.56, 0.96, 1.78], [15, 90, 190]],
-        [3, 73, [-1.25, -0.53, -0.13], [32, 105, 205], [0.52, 1.02, 1.99], [20, 60, 195]],
-        [4, 83, [-0.89, -0.3, -0.02], [15, 60, 178], [0.67, 1.09, 1.91], [24, 122, 196]],
-        [5, 84, [-0.87, -0.32, -0.03], [25, 90, 200], [0.54, 1.0, 1.71], [22, 65, 185]],
+        [1, 83, [-0.85, -0.38, -0.03], [31, 102, 218], [0.53, 0.95, 1.68], [21, 105, 218], [-0.2, 0.48, 1.5], [171, 252, 295]],
+        [2, 83, [-0.95, -0.27, -0.07], [35, 80, 225], [0.56, 0.96, 1.78], [15, 90, 190], [-0.04, 0.72, 1.66], [150, 250, 290]],
+        [3, 73, [-1.25, -0.53, -0.13], [32, 105, 205], [0.52, 1.02, 1.99], [20, 60, 195], [-0.18, 0.55, 1.49], [175, 240, 285]],
+        [4, 83, [-0.89, -0.3, -0.02], [15, 60, 178], [0.67, 1.09, 1.91], [24, 122, 196], [-0.04, 0.79, 1.77], [155, 215, 285]],
+        [5, 84, [-0.87, -0.32, -0.03], [25, 90, 200], [0.54, 1.0, 1.71], [22, 65, 185], [-0.18, 0.43, 1.41], [162, 230, 280]],
       ];
       /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
@@ -7730,21 +7732,21 @@
               const s = K[k].c > dh ? 1 : -1, tc = K[k].t + M5, e0 = s > 0 ? ih : il, opp = s > 0 ? dl : dh,
                 T = DR_T[wd - 1], P = (v) => Y(e0 + s * v * sd),
                 at = (m) => Math.min(xe, xO(tc + m * 6e4)), f = (v) => (v > 0 ? "+" : "") + v.toFixed(2) + " SD ",
-                box = (q, m, rgb) => {
+                box = (q, m, rgb, pre = "") => {
                   const a = at(m[0]), b = at(m[2]), y1 = Math.min(P(q[0]), P(q[2])), y2 = Math.max(P(q[0]), P(q[2])), x = at(m[1]), y = P(q[1]);
                   g.fillStyle = "rgba(" + rgb + ",.13)"; g.fillRect(a, y1, b - a, y2 - y1);
                   g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(a, y1, b - a, y2 - y1); g.setLineDash([]);
                   g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 6, 0, 6.2832); g.stroke();
                   g.textAlign = "left";
-                  say(f(q[1]) + m[1] + "m", x + 10, y, "rgb(" + rgb + ")");
+                  say(pre + f(q[1]) + m[1] + "m", x + 10, y, "rgb(" + rgb + ")");
                 },
-                real = (best, rgb, up) => {
+                real = (best, rgb, up, pre = "") => {
                   /* best: [price, minutes after the confirmation] */
                   const x = xO(tc + (best[1] - 2.5) * 6e4), y = Y(best[0]);
                   g.fillStyle = "rgb(" + rgb + ")"; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
                   g.beginPath(); g.arc(x, y, 5.5, 0, 6.2832); g.fill(); g.stroke();
                   g.textAlign = x > xe - 110 ? "right" : "left";
-                  say("real " + f(s * (best[0] - e0) / sd) + best[1] + "m", x + (x > xe - 110 ? -9 : 9), y + (up ? -9 : 9), "rgb(" + rgb + ")");
+                  say("real " + pre + f(s * (best[0] - e0) / sd) + best[1] + "m", x + (x > xe - 110 ? -9 : 9), y + (up ? -9 : 9), "rgb(" + rgb + ")");
                 };
               hl(s > 0 ? dh : dl, xb, xe, "#546e7a", 1.5);
               hl(opp, xb, xe, "#e53935", 1.5);
@@ -7752,6 +7754,8 @@
               say(["Mon", "Tue", "Wed", "Thu", "Fri"][wd - 1] + " held " + T[1] + "%", xe - 3, Y(opp) + s * 9, "#e53935");
               box(T[2], T[3], "30,136,229");
               box(T[4], T[5], "46,125,50");
+              /* purple: the extension after the deepest pullback */
+              box(T[6], T[7], "142,36,170", "after pb ");
               const xc = xO(tc), yc = Y(K[k].c);
               g.fillStyle = "#37474f";
               g.beginPath(); g.moveTo(xc - 6, yc + s * 5); g.lineTo(xc + 6, yc + s * 5); g.lineTo(xc, yc - s * 6); g.fill();
@@ -7765,6 +7769,12 @@
               });
               real(b1, "30,136,229", s < 0);
               real(b2, "46,125,50", s > 0);
+              let b3 = null;
+              A.forEach((c) => {
+                const m = (c.t + M5 - tc) / 6e4, on = s > 0 ? c.h : c.l;
+                if (m >= b1[1] && (!b3 || s * (on - b3[0]) > 0)) b3 = [on, m];
+              });
+              if (b3) real(b3, "142,36,170", s > 0, "after pb ");
             }
             g.restore();
           }
