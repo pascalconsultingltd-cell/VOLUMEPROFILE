@@ -594,6 +594,13 @@
                 JP
               </button
               ><button
+                id="drTog"
+                class="a"
+                title="DR: the 09:30 - 10:30 New York range, Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 (723 sessions, by how late the confirmation came): blue box = the deepest pullback, green box = the farthest extension, each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
+              >
+                DR
+              </button
+              ><button
                 id="bpTog"
                 class="a"
                 title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there; touched on its first day: to that day's end), still running to the last candle when untouched. Older days from bp.js (worked out offline, since 2024)"
@@ -3198,6 +3205,8 @@
         showVW = true,
         /* JP: Lee-Mykland jumps on BTCUSDT 1m */
         showJP = true,
+        /* DR: the 09:30 New York range and its usual pullback / extension */
+        showDR = true,
         /* BP: each day's biggest bell's POC, until touched */
         showBP = false,
         /* PH: the untouched BP lines as a profile, a brick a day */
@@ -3248,6 +3257,28 @@
             return;
           } catch (e) {}
         }
+      }
+      function setShowDR(v) {
+        showDR = !!v;
+        $("drTog").className = showDR ? "a" : "";
+        schedule();
+      }
+      /* DR's table, BTCUSDT 5m, weekdays 2024 - 2026: confirmed within
+         [minutes] of 10:30, how often the other side held to 16:00 (%),
+         then the 25 / 50 / 75% points of the deepest pullback (SD from
+         the IDR edge), its minutes after the confirmation, the farthest
+         extension (SD) and its minutes */
+      const DR_T = [
+        [30, 78, [-1.05, -0.46, -0.09], [30, 112, 235], [0.59, 1.06, 1.92], [20, 105, 230]],
+        [90, 82, [-0.99, -0.4, -0.03], [25, 100, 220], [0.65, 1.21, 1.96], [30, 95, 200]],
+        [330, 91, [-0.47, -0.23, 0.03], [15, 60, 110], [0.37, 0.72, 1.14], [10, 38, 136]],
+      ];
+      /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
+      const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
+        nyC = new Map();
+      function nyOpen(d) {
+        if (!nyC.has(d)) nyC.set(d, d + (+nyFmt.format(d + 13.5 * 36e5) === 9 ? 13.5 : 14.5) * 36e5);
+        return nyC.get(d);
       }
       function setShowVW(v) {
         showVW = !!v;
@@ -7632,6 +7663,90 @@
             }
             g.restore();
           }
+          /* DR: the 09:30 New York range, its confirmation and where the
+             pullback and the extension usually end (DR_T); closed 5m
+             candles only, the real ones once the session is over */
+          if (showDR && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv, M5 = 3e5, now = NOW(),
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })();
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.font = "bold 11px ui-monospace,Menlo,monospace";
+            g.textBaseline = "middle";
+            for (let d = dayOf(gA.c.t); d <= end; d += DAY) {
+              const wd = new Date(d).getUTCDay(), t0 = nyOpen(d), t1 = t0 + 36e5, t2 = t0 + 6.5 * 36e5;
+              if (!wd || wd > 5 || t1 > now || t2 < gA.c.t || t0 > end) continue;
+              let i = 0, j = k5.length;
+              while (i < j) { const h = (i + j) >> 1; if (k5[h].t < t0) i = h + 1; else j = h; }
+              const K = [];
+              for (; i < k5.length && k5[i].t < t2 && k5[i].t + M5 <= now; i++) K.push(k5[i]);
+              const R = K.filter((c) => c.t < t1);
+              if (R.length < 12) continue;
+              const dh = Math.max(...R.map((c) => c.h)), dl = Math.min(...R.map((c) => c.l)),
+                ih = Math.max(...R.map((c) => Math.max(c.o, c.c))), il = Math.min(...R.map((c) => Math.min(c.o, c.c))),
+                sd = ih - il, xa = xO(t0), xb = xO(t1), xe = xO(t2), txt = xe - xa > 90,
+                hl = (p, a, b, col, w, ds) => {
+                  g.strokeStyle = col; g.lineWidth = w; g.setLineDash(ds || []);
+                  g.beginPath(); g.moveTo(a, Y(p)); g.lineTo(b, Y(p)); g.stroke(); g.setLineDash([]);
+                },
+                say = (t, x, y, col) => {
+                  if (!txt) return;
+                  g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,.9)"; g.strokeText(t, x, y);
+                  g.fillStyle = col; g.fillText(t, x, y);
+                };
+              g.fillStyle = "rgba(84,110,122,.16)";
+              g.fillRect(xa, Y(dh), xb - xa, Y(dl) - Y(dh));
+              g.strokeStyle = "#546e7a"; g.lineWidth = 1.5;
+              g.strokeRect(xa, Y(dh), xb - xa, Y(dl) - Y(dh));
+              hl(ih, xa, xe, "#546e7a", 1, [5, 4]);
+              hl(il, xa, xe, "#546e7a", 1, [5, 4]);
+              const k = K.findIndex((c) => c.t >= t1 && (c.c > dh || c.c < dl));
+              if (!(sd > 0) || k < 0) { hl(dh, xb, xe, "#546e7a", 1.5); hl(dl, xb, xe, "#546e7a", 1.5); continue; }
+              const s = K[k].c > dh ? 1 : -1, tc = K[k].t + M5, e0 = s > 0 ? ih : il, opp = s > 0 ? dl : dh,
+                T = DR_T.find((q) => (tc - t1) / 6e4 <= q[0]) || DR_T[2], P = (v) => Y(e0 + s * v * sd),
+                at = (m) => Math.min(xe, xO(tc + m * 6e4)), f = (v) => (v > 0 ? "+" : "") + v.toFixed(2) + " SD ",
+                box = (q, m, rgb) => {
+                  const a = at(m[0]), b = at(m[2]), y1 = Math.min(P(q[0]), P(q[2])), y2 = Math.max(P(q[0]), P(q[2])), x = at(m[1]), y = P(q[1]);
+                  g.fillStyle = "rgba(" + rgb + ",.13)"; g.fillRect(a, y1, b - a, y2 - y1);
+                  g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(a, y1, b - a, y2 - y1); g.setLineDash([]);
+                  g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 6, 0, 6.2832); g.stroke();
+                  g.textAlign = "left";
+                  say(f(q[1]) + m[1] + "m", x + 10, y, "rgb(" + rgb + ")");
+                },
+                real = (best, rgb, up) => {
+                  /* best: [price, minutes after the confirmation] */
+                  const x = xO(tc + (best[1] - 2.5) * 6e4), y = Y(best[0]);
+                  g.fillStyle = "rgb(" + rgb + ")"; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
+                  g.beginPath(); g.arc(x, y, 5.5, 0, 6.2832); g.fill(); g.stroke();
+                  g.textAlign = x > xe - 110 ? "right" : "left";
+                  say("real " + f(s * (best[0] - e0) / sd) + best[1] + "m", x + (x > xe - 110 ? -9 : 9), y + (up ? -9 : 9), "rgb(" + rgb + ")");
+                };
+              hl(s > 0 ? dh : dl, xb, xe, "#546e7a", 1.5);
+              hl(opp, xb, xe, "#e53935", 1.5);
+              g.textAlign = "right";
+              say("held " + T[1] + "%", xe - 3, Y(opp) + s * 9, "#e53935");
+              box(T[2], T[3], "30,136,229");
+              box(T[4], T[5], "46,125,50");
+              const xc = xO(tc), yc = Y(K[k].c);
+              g.fillStyle = "#37474f";
+              g.beginPath(); g.moveTo(xc - 6, yc + s * 5); g.lineTo(xc + 6, yc + s * 5); g.lineTo(xc, yc - s * 6); g.fill();
+              const A = K.slice(k + 1);
+              if (now < t2 || !A.length || K[K.length - 1].t < t2 - M5) continue;
+              let b1 = null, b2 = null;
+              A.forEach((c) => {
+                const m = (c.t + M5 - tc) / 6e4, back = s > 0 ? c.l : c.h, on = s > 0 ? c.h : c.l;
+                if (!b1 || s * (back - b1[0]) < 0) b1 = [back, m];
+                if (!b2 || s * (on - b2[0]) > 0) b2 = [on, m];
+              });
+              real(b1, "30,136,229", s < 0);
+              real(b2, "46,125,50", s > 0);
+            }
+            g.restore();
+          }
           /* BP: each day's biggest bell's POC until touched; PH: the
              untouched ones as a profile on the right, one brick a day */
           if ((showBP || showPH) && cfg.main && !side && geo.length > 1 && k5.length) {
@@ -10956,7 +11071,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 82;
+      const DEFAULTS_VER = 83;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10994,6 +11109,7 @@
           showZB,
           showVW,
           showJP,
+          showDR,
           showBP,
           showPH,
           showPC,
@@ -11146,6 +11262,8 @@
           setShowVW(st.showVW);
         if (st.dv >= 81 && typeof st.showJP === "boolean")
           setShowJP(st.showJP);
+        if (st.dv >= 83 && typeof st.showDR === "boolean")
+          setShowDR(st.showDR);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11456,6 +11574,7 @@
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
       $("jpTog").onclick = () => (setShowJP(!showJP), jpTick());
+      $("drTog").onclick = () => setShowDR(!showDR);
       $("bpTog").onclick = () => setShowBP(!showBP);
       $("phTog").onclick = () => setShowPH(!showPH);
       $("pcTog").onclick = () => setShowPC(!showPC);
