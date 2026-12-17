@@ -3187,11 +3187,11 @@
       /* BX: the VP's numbered bells as boxes on the main chart; vpBx:
          day -> its bells by age, [age, price, move, side, sigma]
          (from the VP's draw) */
-      let showBX = true,
+      let showBX = false,
         /* B2: the time bells, in place of BX's boxes */
-        showB2 = true,
+        showB2 = false,
         /* NT: the main chart's neat view */
-        showNT = true,
+        showNT = false,
         /* ZB: the time bells' zigzag */
         showZB = true,
         /* VW: the day's VWAP (BTCUSDT in FDUSD) */
@@ -3199,12 +3199,12 @@
         /* JP: Lee-Mykland jumps on BTCUSDT 1m */
         showJP = true,
         /* BP: each day's biggest bell's POC, until touched */
-        showBP = true,
+        showBP = false,
         /* PH: the untouched BP lines as a profile, a brick a day */
-        showPH = true,
+        showPH = false,
         /* PC: PH also shows the lines touched in view (dashed), with the
            days they waited */
-        showPC = true;
+        showPC = false;
       const vpBx = new Map(),
         bpPoc = new Map();
       function setShowPC(v) {
@@ -3570,7 +3570,7 @@
       }
       /* FL: fills.js next to the page (no file: nothing):
          window.FILLS = [[time, 1 buy / -1 sell, price, qty], ...] */
-      let showFL = true,
+      let showFL = false,
         fills = [];
       function setShowFL(v) {
         showFL = !!v;
@@ -10956,7 +10956,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 81;
+      const DEFAULTS_VER = 82;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11054,7 +11054,10 @@
         /* version 71: the user's set of 2026-12-16 (3d, TL, BX, Std
            5m, all else off, toggles folded); toggles saved before
            it are dropped once */
-        if (!(st.dv >= 71))
+        /* version 82: the user's set of 2026-12-17 (3d, TL, ZB, VW, JP, Std
+           5m, all else off, toggles folded); toggles saved before it are
+           dropped once */
+        if (!(st.dv >= 82))
           Object.keys(st).forEach((k) => /^(show|vp|pcPf|szDepth|sscDepth|ctl$)/.test(k) && delete st[k]);
         /* vol / B / O / L saved before version 2 of the
            defaults are ignored */
