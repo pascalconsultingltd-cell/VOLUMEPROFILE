@@ -594,6 +594,13 @@
                 PH
               </button
               ><button
+                id="pcTog"
+                class="a"
+                title="PC: with PH, the BP lines touched in the time on screen too, dashed, left of the untouched bar: the days each waited before its touch (grey count)"
+              >
+                PC
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -3176,9 +3183,17 @@
         /* BP: each day's biggest bell's POC, until touched */
         showBP = true,
         /* PH: the untouched BP lines as a profile, a brick a day */
-        showPH = true;
+        showPH = true,
+        /* PC: PH also shows the lines touched in view (dashed), with the
+           days they waited */
+        showPC = true;
       const vpBx = new Map(),
         bpPoc = new Map();
+      function setShowPC(v) {
+        showPC = !!v;
+        $("pcTog").className = showPC ? "a" : "";
+        schedule();
+      }
       function setShowPH(v) {
         showPH = !!v;
         $("phTog").className = showPH ? "a" : "";
@@ -7516,7 +7531,7 @@
                worked out here wins */
             const BP0 = window.BP || {}, BPT = window.BPT || {},
               all = new Map(Object.entries(BP0).map(([k, v]) => [+k, v])),
-              ph = new Map(), stP = (volOfDay(dayOf(NOW())) || 400) / 10;
+              ph = new Map(), phc = new Map(), stP = (volOfDay(dayOf(NOW())) || 400) / 10;
             bpPoc.forEach((v, k) => all.set(k, v));
             g.save();
             g.beginPath();
@@ -7541,6 +7556,10 @@
               if (!tc) {
                 const r = Math.floor(px / stP);
                 ph.set(r, (ph.get(r) || 0) + Math.ceil((NOW() - a) / DAY));
+              } else if (showPC && tc >= gA.c.t) {
+                /* PC: touched in view, the days it waited */
+                const r = Math.floor(px / stP);
+                phc.set(r, (phc.get(r) || 0) + Math.ceil((tc - a) / DAY));
               }
               if (!showBP) return;
               /* touched on its first day: drawn to that day's end */
@@ -7552,7 +7571,7 @@
               g.stroke();
             });
             g.restore();
-            if (showPH && ph.size) {
+            if (showPH && (ph.size || phc.size)) {
               /* a brick 40 px; a row longer than 40% of the chart is cut
                  there (its count still says all) */
               const bw = 40, cap = 0.4 * (px0 - x0);
@@ -7560,17 +7579,33 @@
               g.font = "bold 12px ui-monospace,Menlo,monospace";
               g.textAlign = "right";
               g.textBaseline = "middle";
-              ph.forEach((n, r) => {
+              const rows = new Set([...ph.keys(), ...phc.keys()]);
+              rows.forEach((r) => {
                 const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2;
                 if (yc < top || yc > bot) return;
-                const h = Math.max(12, Math.abs(y1 - y2) - 1), w = Math.min(n * bw, cap);
-                g.fillStyle = "rgba(142,36,170,.45)";
-                g.fillRect(px0 - w, yc - h / 2, w, h);
-                g.strokeStyle = "#fff";
-                g.lineWidth = 1;
-                for (let k = 1; k < n && k * bw < w; k++) g.strokeRect(px0 - k * bw, yc - h / 2, 0, h);
-                g.fillStyle = "#6a1b9a";
-                g.fillText(n, px0 - w - 3, yc);
+                const n = ph.get(r) || 0, c = phc.get(r) || 0,
+                  h = Math.max(12, Math.abs(y1 - y2) - 1), w = Math.min(n * bw, cap);
+                if (n) {
+                  g.fillStyle = "rgba(142,36,170,.45)";
+                  g.fillRect(px0 - w, yc - h / 2, w, h);
+                  g.strokeStyle = "#fff";
+                  g.lineWidth = 1;
+                  for (let k = 1; k < n && k * bw < w; k++) g.strokeRect(px0 - k * bw, yc - h / 2, 0, h);
+                }
+                let x = px0 - w;
+                if (n) { g.fillStyle = "#6a1b9a"; g.fillText(n, x - 3, yc); x -= 22; }
+                if (c) {
+                  /* touched: an outline left of the untouched bar, its count grey */
+                  const wc = Math.min(c * bw, Math.max(bw, cap - (px0 - x)));
+                  g.strokeStyle = "#8e24aa";
+                  g.lineWidth = 1.5;
+                  g.setLineDash([4, 3]);
+                  g.strokeRect(x - wc + 0.5, yc - h / 2 + 0.5, wc - 1, h - 1);
+                  g.setLineDash([]);
+                  for (let k = 1; k < c && k * bw < wc; k++) g.strokeRect(x - k * bw, yc - h / 2, 0, h);
+                  g.fillStyle = "#888";
+                  g.fillText(c, x - wc - 3, yc);
+                }
               });
               g.restore();
             }
@@ -10809,7 +10844,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 78;
+      const DEFAULTS_VER = 79;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10847,6 +10882,7 @@
           showZB,
           showBP,
           showPH,
+          showPC,
           showBZ,
           showOI,
           showTO,
@@ -10987,6 +11023,8 @@
           setShowBP(st.showBP);
         if (st.dv >= 78 && typeof st.showPH === "boolean")
           setShowPH(st.showPH);
+        if (st.dv >= 79 && typeof st.showPC === "boolean")
+          setShowPC(st.showPC);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11297,6 +11335,7 @@
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("bpTog").onclick = () => setShowBP(!showBP);
       $("phTog").onclick = () => setShowPH(!showPH);
+      $("pcTog").onclick = () => setShowPC(!showPC);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
