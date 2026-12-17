@@ -589,7 +589,7 @@
               ><button
                 id="phTog"
                 class="a"
-                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, one brick a day (20 px, narrower when the longest row in view would pass 35% of the chart), the count at its left"
+                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, one brick a day (40 px; a row longer than 40% of the chart is cut there), the count at its left"
               >
                 PH
               </button
@@ -7553,22 +7553,22 @@
             });
             g.restore();
             if (showPH && ph.size) {
-              /* a brick 20 px, less when the longest row in view would
-                 pass 35% of the chart */
-              const yr = (r) => (Y(r * stP) + Y((r + 1) * stP)) / 2,
-                inV = [...ph].filter(([r]) => yr(r) >= top && yr(r) <= bot),
-                mx = Math.max(1, ...inV.map(([, n]) => n)),
-                bw = Math.min(20, (0.35 * (px0 - x0)) / mx);
+              /* a brick 40 px; a row longer than 40% of the chart is cut
+                 there (its count still says all) */
+              const bw = 40, cap = 0.4 * (px0 - x0);
               g.save();
-              g.font = "10px ui-monospace,Menlo,monospace";
+              g.font = "bold 12px ui-monospace,Menlo,monospace";
               g.textAlign = "right";
               g.textBaseline = "middle";
               ph.forEach((n, r) => {
                 const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2;
                 if (yc < top || yc > bot) return;
-                const h = Math.max(6, Math.abs(y1 - y2) - 1), w = n * bw;
+                const h = Math.max(12, Math.abs(y1 - y2) - 1), w = Math.min(n * bw, cap);
                 g.fillStyle = "rgba(142,36,170,.45)";
                 g.fillRect(px0 - w, yc - h / 2, w, h);
+                g.strokeStyle = "#fff";
+                g.lineWidth = 1;
+                for (let k = 1; k < n && k * bw < w; k++) g.strokeRect(px0 - k * bw, yc - h / 2, 0, h);
                 g.fillStyle = "#6a1b9a";
                 g.fillText(n, px0 - w - 3, yc);
               });
