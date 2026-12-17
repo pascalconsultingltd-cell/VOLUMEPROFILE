@@ -596,7 +596,7 @@
               ><button
                 id="drTog"
                 class="a"
-                title="DR: the 09:30 - 10:30 New York range, Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 (723 sessions, by how late the confirmation came): blue box = the deepest pullback, green box = the farthest extension, each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
+                title="DR: the 09:30 - 10:30 New York range, Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday (about 145 sessions each): blue box = the deepest pullback, green box = the farthest extension, each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
               >
                 DR
               </button
@@ -3263,15 +3263,17 @@
         $("drTog").className = showDR ? "a" : "";
         schedule();
       }
-      /* DR's table, BTCUSDT 5m, weekdays 2024 - 2026: confirmed within
-         [minutes] of 10:30, how often the other side held to 16:00 (%),
-         then the 25 / 50 / 75% points of the deepest pullback (SD from
-         the IDR edge), its minutes after the confirmation, the farthest
-         extension (SD) and its minutes */
+      /* DR's table by weekday (M7DR's way), BTCUSDT 5m, 2024 - 2026, about
+         145 sessions each: weekday (1 Monday), how often the other side held
+         to 16:00 (%), then the 25 / 50 / 75% points of the deepest pullback
+         (SD from the IDR edge), its minutes after the confirmation, the
+         farthest extension (SD) and its minutes */
       const DR_T = [
-        [30, 78, [-1.05, -0.46, -0.09], [30, 112, 235], [0.59, 1.06, 1.92], [20, 105, 230]],
-        [90, 82, [-0.99, -0.4, -0.03], [25, 100, 220], [0.65, 1.21, 1.96], [30, 95, 200]],
-        [330, 91, [-0.47, -0.23, 0.03], [15, 60, 110], [0.37, 0.72, 1.14], [10, 38, 136]],
+        [1, 83, [-0.85, -0.38, -0.03], [31, 102, 218], [0.53, 0.95, 1.68], [21, 105, 218]],
+        [2, 83, [-0.95, -0.27, -0.07], [35, 80, 225], [0.56, 0.96, 1.78], [15, 90, 190]],
+        [3, 73, [-1.25, -0.53, -0.13], [32, 105, 205], [0.52, 1.02, 1.99], [20, 60, 195]],
+        [4, 83, [-0.89, -0.3, -0.02], [15, 60, 178], [0.67, 1.09, 1.91], [24, 122, 196]],
+        [5, 84, [-0.87, -0.32, -0.03], [25, 90, 200], [0.54, 1.0, 1.71], [22, 65, 185]],
       ];
       /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
@@ -7707,7 +7709,7 @@
               const k = K.findIndex((c) => c.t >= t1 && (c.c > dh || c.c < dl));
               if (!(sd > 0) || k < 0) { hl(dh, xb, xe, "#546e7a", 1.5); hl(dl, xb, xe, "#546e7a", 1.5); continue; }
               const s = K[k].c > dh ? 1 : -1, tc = K[k].t + M5, e0 = s > 0 ? ih : il, opp = s > 0 ? dl : dh,
-                T = DR_T.find((q) => (tc - t1) / 6e4 <= q[0]) || DR_T[2], P = (v) => Y(e0 + s * v * sd),
+                T = DR_T[wd - 1], P = (v) => Y(e0 + s * v * sd),
                 at = (m) => Math.min(xe, xO(tc + m * 6e4)), f = (v) => (v > 0 ? "+" : "") + v.toFixed(2) + " SD ",
                 box = (q, m, rgb) => {
                   const a = at(m[0]), b = at(m[2]), y1 = Math.min(P(q[0]), P(q[2])), y2 = Math.max(P(q[0]), P(q[2])), x = at(m[1]), y = P(q[1]);
@@ -7728,7 +7730,7 @@
               hl(s > 0 ? dh : dl, xb, xe, "#546e7a", 1.5);
               hl(opp, xb, xe, "#e53935", 1.5);
               g.textAlign = "right";
-              say("held " + T[1] + "%", xe - 3, Y(opp) + s * 9, "#e53935");
+              say(["Mon", "Tue", "Wed", "Thu", "Fri"][wd - 1] + " held " + T[1] + "%", xe - 3, Y(opp) + s * 9, "#e53935");
               box(T[2], T[3], "30,136,229");
               box(T[4], T[5], "46,125,50");
               const xc = xO(tc), yc = Y(K[k].c);
