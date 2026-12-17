@@ -589,7 +589,7 @@
               ><button
                 id="phTog"
                 class="a"
-                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, one brick a day (40 px; a row longer than 40% of the chart is cut there), the count at its left"
+                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, bar length the log of the days (the longest in view 40% of the chart), the count at its left"
               >
                 PH
               </button
@@ -7572,9 +7572,12 @@
             });
             g.restore();
             if (showPH && (ph.size || phc.size)) {
-              /* a brick 40 px; a row longer than 40% of the chart is cut
-                 there (its count still says all) */
-              const bw = 40, cap = 0.4 * (px0 - x0);
+              /* bar length: log of the days, the longest row in view
+                 40% of the chart */
+              const cap = 0.4 * (px0 - x0), yr = (r) => Y((r + 0.5) * stP),
+                inV = (m) => [...m].filter(([r]) => yr(r) >= top && yr(r) <= bot).map(([, v]) => v),
+                mx = Math.max(2, ...inV(ph), ...inV(phc)),
+                Lw = (v) => Math.max(6, cap * Math.log1p(v) / Math.log1p(mx));
               g.save();
               g.font = "bold 12px ui-monospace,Menlo,monospace";
               g.textAlign = "right";
@@ -7584,25 +7587,21 @@
                 const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2;
                 if (yc < top || yc > bot) return;
                 const n = ph.get(r) || 0, c = phc.get(r) || 0,
-                  h = Math.max(12, Math.abs(y1 - y2) - 1), w = Math.min(n * bw, cap);
+                  h = Math.max(12, Math.abs(y1 - y2) - 1), w = n ? Lw(n) : 0;
                 if (n) {
                   g.fillStyle = "rgba(142,36,170,.45)";
                   g.fillRect(px0 - w, yc - h / 2, w, h);
-                  g.strokeStyle = "#fff";
-                  g.lineWidth = 1;
-                  for (let k = 1; k < n && k * bw < w; k++) g.strokeRect(px0 - k * bw, yc - h / 2, 0, h);
                 }
                 let x = px0 - w;
                 if (n) { g.fillStyle = "#6a1b9a"; g.fillText(n, x - 3, yc); x -= 22; }
                 if (c) {
                   /* touched: an outline left of the untouched bar, its count grey */
-                  const wc = Math.min(c * bw, Math.max(bw, cap - (px0 - x)));
+                  const wc = Lw(c);
                   g.strokeStyle = "#8e24aa";
                   g.lineWidth = 1.5;
                   g.setLineDash([4, 3]);
                   g.strokeRect(x - wc + 0.5, yc - h / 2 + 0.5, wc - 1, h - 1);
                   g.setLineDash([]);
-                  for (let k = 1; k < c && k * bw < wc; k++) g.strokeRect(x - k * bw, yc - h / 2, 0, h);
                   g.fillStyle = "#888";
                   g.fillText(c, x - wc - 3, yc);
                 }

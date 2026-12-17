@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- BTCFDUSD daily candles with the BP lines (each day's biggest bell POC, from the next day until touched),
-     PH (lines untouched at the right edge, one brick a day waited) and PC (lines touched in view, dashed, days waited).
+     PH (lines untouched at the right edge) and PC (lines touched in view, dashed): bar length = log of the days waited.
      Wheel: zoom, drag: pan, double click: back to the latest days. -->
 <html>
 <head>
@@ -19,8 +19,8 @@
 <div id="bar">
   <b>BTCFDUSD 1D</b>
   <button id="bpTog" class="a" title="BP: each day's biggest bell POC, from the next day until a candle touches it">BP</button>
-  <button id="phTog" class="a" title="PH: the BP lines still untouched at the right edge of the view, one brick a day waited">PH</button>
-  <button id="pcTog" class="a" title="PC: the BP lines touched in view, dashed, one brick a day waited before the touch">PC</button>
+  <button id="phTog" class="a" title="PH: the BP lines still untouched at the right edge of the view, bar length the log of the days waited">PH</button>
+  <button id="pcTog" class="a" title="PC: the BP lines touched in view, dashed, bar length the log of the days waited before the touch">PC</button>
   <span id="info"></span>
 </div>
 <canvas id="c"></canvas>
@@ -98,19 +98,21 @@ function draw() {
     g.beginPath(); g.moveTo(xT(s), Y(px)); g.lineTo(xT(e), Y(px)); g.stroke();
   }
   g.restore();
-  const bw = 14, cap = PW - 40;
+  /* bar length: log of the days, the longest in view fills the panel */
+  const cap = PW - 40, rowsIn = (m) => [...m].filter(([r]) => { const y = Y((r + 0.5) * stP); return y >= top && y <= bot; }).map(([, v]) => v),
+    mx = Math.max(2, ...rowsIn(ph), ...rowsIn(pc)), Lw = (v) => Math.max(4, cap * Math.log1p(v) / Math.log1p(mx));
   g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textAlign = "right"; g.textBaseline = "middle";
   new Set([...(show.ph ? ph.keys() : []), ...(show.pc ? pc.keys() : [])]).forEach((r) => {
     const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2, hh = Math.max(8, Math.abs(y1 - y2) - 1);
     if (yc < top || yc > bot) return;
-    const nU = show.ph ? ph.get(r) || 0 : 0, nC = show.pc ? pc.get(r) || 0 : 0, wU = Math.min(nU * bw, cap);
+    const nU = show.ph ? ph.get(r) || 0 : 0, nC = show.pc ? pc.get(r) || 0 : 0, wU = Lw(nU);
     let x = px0;
     if (nU) {
       g.fillStyle = "rgba(142,36,170,.45)"; g.fillRect(px0 - wU, yc - hh / 2, wU, hh);
       g.fillStyle = "#6a1b9a"; g.fillText(nU, px0 - wU - 3, yc); x = px0 - wU - 30;
     }
     if (nC) {
-      const wC = Math.max(4, Math.min(nC * bw, x - cR - 34));  /* kept inside the panel */
+      const wC = Math.max(4, Math.min(Lw(nC), x - cR - 34));  /* kept inside the panel */
       g.strokeStyle = "#8e24aa"; g.lineWidth = 1.5; g.setLineDash([4, 3]);
       g.strokeRect(x - wC + 0.5, yc - hh / 2 + 0.5, wC - 1, hh - 1); g.setLineDash([]);
       g.fillStyle = "#888"; g.fillText(nC, x - wC - 3, yc);
