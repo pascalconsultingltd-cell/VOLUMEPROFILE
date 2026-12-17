@@ -580,6 +580,13 @@
                 ZB
               </button
               ><button
+                id="vwTog"
+                class="a"
+                title="VW: the day's VWAP from 00:00 UTC, BTCUSDT's in FDUSD: each closed 5m candle's (h + l + c) / 3 on BTCUSDT x its BTCFDUSD close / BTCUSDT close, weighted by the BTCUSDT volume; a point at each 5m close, never changed after"
+              >
+                VW
+              </button
+              ><button
                 id="bpTog"
                 class="a"
                 title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there; touched on its first day: to that day's end), still running to the last candle when untouched. Older days from bp.js (worked out offline, since 2024)"
@@ -3180,6 +3187,8 @@
         showNT = true,
         /* ZB: the time bells' zigzag */
         showZB = true,
+        /* VW: the day's VWAP (BTCUSDT in FDUSD) */
+        showVW = true,
         /* BP: each day's biggest bell's POC, until touched */
         showBP = true,
         /* PH: the untouched BP lines as a profile, a brick a day */
@@ -3197,6 +3206,11 @@
       function setShowPH(v) {
         showPH = !!v;
         $("phTog").className = showPH ? "a" : "";
+        schedule();
+      }
+      function setShowVW(v) {
+        showVW = !!v;
+        $("vwTog").className = showVW ? "a" : "";
         schedule();
       }
       function setShowBP(v) {
@@ -7519,6 +7533,37 @@
             g.restore();
             g.setLineDash([]);
           }
+          /* VW: the day's running VWAP, BTCUSDT's in FDUSD, a point at
+             each closed 5m candle; a new day starts again */
+          if (showVW && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })(),
+              a0 = dayOf(gA.c.t), now = NOW();
+            let i = 0, j = k5.length;
+            while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a0) i = h + 1; else j = h; }
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
+            g.clip();
+            g.strokeStyle = "#ef6c00";
+            g.lineWidth = 2;
+            g.beginPath();
+            let d = null, pv = 0, vv = 0;
+            for (; i < k5.length && k5[i].t < end; i++) {
+              const c = k5[i], e = c.t + 300000;
+              if (e > now) break;
+              const u = uk5.get(c.t), q = uv5.get(c.t);
+              if (!u || !(q > 0)) { if (q === undefined) loadUv5(); continue; }
+              if (dayOf(c.t) !== d) { d = dayOf(c.t); pv = vv = 0; }
+              pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
+              const x = xO(e), y = Y(pv / vv);
+              if (vv === q) g.moveTo(x, y); else g.lineTo(x, y);
+            }
+            g.stroke();
+            g.restore();
+          }
           /* BP: each day's biggest bell's POC until touched; PH: the
              untouched ones as a profile on the right, one brick a day */
           if ((showBP || showPH) && cfg.main && !side && geo.length > 1 && k5.length) {
@@ -10843,7 +10888,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 79;
+      const DEFAULTS_VER = 80;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10879,6 +10924,7 @@
           showNT,
           showFL,
           showZB,
+          showVW,
           showBP,
           showPH,
           showPC,
@@ -11024,6 +11070,8 @@
           setShowPH(st.showPH);
         if (st.dv >= 79 && typeof st.showPC === "boolean")
           setShowPC(st.showPC);
+        if (st.dv >= 80 && typeof st.showVW === "boolean")
+          setShowVW(st.showVW);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11332,6 +11380,7 @@
       $("ntTog").onclick = () => setShowNT(!showNT);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
+      $("vwTog").onclick = () => setShowVW(!showVW);
       $("bpTog").onclick = () => setShowBP(!showBP);
       $("phTog").onclick = () => setShowPH(!showPH);
       $("pcTog").onclick = () => setShowPC(!showPC);
