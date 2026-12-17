@@ -582,7 +582,7 @@
               ><button
                 id="bpTog"
                 class="a"
-                title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there), still running to the last candle when untouched. Days the VP has worked out only"
+                title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there), still running to the last candle when untouched. Older days from bp.js (worked out offline, since 2024)"
               >
                 BP
               </button
@@ -7502,7 +7502,12 @@
             g.clip();
             g.strokeStyle = "#8e24aa";
             g.lineWidth = 2;
-            bpPoc.forEach((px, dS) => {
+            /* bp.js: the older days, worked out offline; a day the VP
+               worked out here wins */
+            const all = new Map(Object.entries(window.BP || {})
+              .map(([k, v]) => [+k, v]));
+            bpPoc.forEach((v, k) => all.set(k, v));
+            all.forEach((px, dS) => {
               const a = dS + DAY;
               if (a > gZ.c.t + iv || a < k5[0].t) return;
               let i = 0, j = k5.length;
@@ -11446,6 +11451,13 @@
         const s = document.createElement("script");
         s.onload = () => schedule();
         s.src = "t.js?t=" + Date.now();
+        document.head.appendChild(s);
+      }
+      {
+        /* bp.js: BP's older days (window.BP = {day ms: price}) */
+        const s = document.createElement("script");
+        s.onload = () => schedule();
+        s.src = "bp.js?t=" + Date.now();
         document.head.appendChild(s);
       }
       connect();
