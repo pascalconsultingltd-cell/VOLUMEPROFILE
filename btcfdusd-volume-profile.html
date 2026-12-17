@@ -1623,8 +1623,13 @@
         } finally {
           uvBusy = false;
           schedule();
+          /* the next page at once, until back to the oldest 5m candle:
+             the main chart waits for it (zOk), whatever is drawn */
+          if (!uvEnd && k5.length && uvLo > k5[0].t && uvLo < Infinity) setTimeout(loadUv5, 0);
         }
       }
+      /* failed or not started yet: try again every 3 s (returns at once when done) */
+      setInterval(loadUv5, 3000);
       /* a candle's USDT volume: 5m from uv5, 15s from the
          USDT seconds in it; undefined until loaded */
       function uOf(c, five) {
