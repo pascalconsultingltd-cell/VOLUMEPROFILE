@@ -582,7 +582,7 @@
               ><button
                 id="bpTog"
                 class="a"
-                title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there), still running to the last candle when untouched. Older days from bp.js (worked out offline, since 2024)"
+                title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there; touched on its first day: to that day's end), still running to the last candle when untouched. Older days from bp.js (worked out offline, since 2024)"
               >
                 BP
               </button
@@ -7513,7 +7513,9 @@
               let i = 0, j = k5.length;
               while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a) i = h + 1; else j = h; }
               for (; i < k5.length && !(k5[i].l <= px && k5[i].h >= px); i++);
-              const b = i < k5.length ? k5[i].t + 3e5 : gZ.c.t + iv;
+              /* touched on its first day: drawn to that day's end */
+              const b = i < k5.length ? Math.min(Math.max(k5[i].t + 3e5,
+                a + DAY), gZ.c.t + iv) : gZ.c.t + iv;
               if (b < gA.c.t) return;
               g.beginPath();
               g.moveTo(xO(a), Y(px));
