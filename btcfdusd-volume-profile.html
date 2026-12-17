@@ -580,6 +580,13 @@
                 ZB
               </button
               ><button
+                id="bpTog"
+                class="a"
+                title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there), still running to the last candle when untouched. Days the VP has worked out only"
+              >
+                BP
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -3158,8 +3165,16 @@
         /* NT: the main chart's neat view */
         showNT = true,
         /* ZB: the time bells' zigzag */
-        showZB = true;
-      const vpBx = new Map();
+        showZB = true,
+        /* BP: each day's biggest bell's POC, until touched */
+        showBP = true;
+      const vpBx = new Map(),
+        bpPoc = new Map();
+      function setShowBP(v) {
+        showBP = !!v;
+        $("bpTog").className = showBP ? "a" : "";
+        schedule();
+      }
       function setShowZB(v) {
         showZB = !!v;
         $("zbTog").className = showZB ? "a" : "";
@@ -5708,6 +5723,20 @@
               xLf = (o) => cx0 - 2 - o;
             const vf = volFor(P.dS) > 0 ? volFor(P.dS) : P.step * 10;
             const sp = byAge(P, subPocs(P.dS, P.ps, vf, P.step));
+            /* BP: a finished day's bell with the most volume (its rows
+               nearest it, 3 sigma), its price for the main chart */
+            if (P.dS < dayOf(NOW()) && sp.length && vw.rw) {
+              const tl = sp.map(() => 0), sgP = vf / 1.2816;
+              vw.rw.forEach((u, r) => {
+                const c = (r + 0.5) * P.step;
+                let k = 0;
+                sp.forEach((S, j) => {
+                  if (Math.abs(c - S.px) < Math.abs(c - sp[k].px)) k = j;
+                });
+                if (Math.abs(c - sp[k].px) <= 3 * sgP) tl[k] += u;
+              });
+              bpPoc.set(P.dS, sp[tl.indexOf(Math.max(...tl))].px);
+            }
             /* BS: this day's bells, then every bell's score */
             dayBells(P, kvFor(P.dS, "BTCUSDT"), vf);
             keepRows(P.dS);
@@ -7460,6 +7489,33 @@
             }
             g.restore();
             g.setLineDash([]);
+          }
+          /* BP: each day's biggest bell's POC until touched */
+          if (showBP && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1],
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > gZ.c.t + iv ? gZ.x + gZ.w + sw * (t - gZ.c.t - iv) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })();
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
+            g.clip();
+            g.strokeStyle = "#8e24aa";
+            g.lineWidth = 2;
+            bpPoc.forEach((px, dS) => {
+              const a = dS + DAY;
+              if (a > gZ.c.t + iv || a < k5[0].t) return;
+              let i = 0, j = k5.length;
+              while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a) i = h + 1; else j = h; }
+              for (; i < k5.length && !(k5[i].l <= px && k5[i].h >= px); i++);
+              const b = i < k5.length ? k5[i].t + 3e5 : gZ.c.t + iv;
+              if (b < gA.c.t) return;
+              g.beginPath();
+              g.moveTo(xO(a), Y(px));
+              g.lineTo(xO(b), Y(px));
+              g.stroke();
+            });
+            g.restore();
           }
           /* NT: where each bell was known */
           if (neat) ntTri.forEach(([x, y, col, s]) => {
@@ -10695,7 +10751,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 76;
+      const DEFAULTS_VER = 77;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10731,6 +10787,7 @@
           showNT,
           showFL,
           showZB,
+          showBP,
           showBZ,
           showOI,
           showTO,
@@ -10867,6 +10924,8 @@
           setShowFL(st.showFL);
         if (st.dv >= 76 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
+        if (st.dv >= 77 && typeof st.showBP === "boolean")
+          setShowBP(st.showBP);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11175,6 +11234,7 @@
       $("ntTog").onclick = () => setShowNT(!showNT);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
+      $("bpTog").onclick = () => setShowBP(!showBP);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
