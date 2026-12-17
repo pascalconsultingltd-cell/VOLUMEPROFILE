@@ -596,7 +596,7 @@
               ><button
                 id="drTog"
                 class="a"
-                title="DR: the 09:30 - 10:30 New York range, Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday (about 145 sessions each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
+                title="DR: the 09:30 - 10:30 New York range on BTCUSDT 5m candles (as the stats; put in FDUSD by the ratio at 10:30), Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (bodies; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday (about 145 sessions each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
               >
                 DR
               </button
@@ -7705,10 +7705,17 @@
               if (!wd || wd > 5 || t1 > now || t2 < gA.c.t || t0 > end) continue;
               let i = 0, j = k5.length;
               while (i < j) { const h = (i + j) >> 1; if (k5[h].t < t0) i = h + 1; else j = h; }
+              /* BTCUSDT 5m candles (as the stats), put in FDUSD by the ratio of the hour's last close */
               const K = [];
-              for (; i < k5.length && k5[i].t < t2 && k5[i].t + M5 <= now; i++) K.push(k5[i]);
+              for (; i < k5.length && k5[i].t < t2 && k5[i].t + M5 <= now; i++) {
+                const u = uk5.get(k5[i].t);
+                if (!u) break;
+                K.push({ t: k5[i].t, o: u[0], h: u[1], l: u[2], c: u[3], fc: k5[i].c });
+              }
               const R = K.filter((c) => c.t < t1);
               if (R.length < 12) continue;
+              const qf = R[11].fc / R[11].c;
+              K.forEach((c) => { c.o *= qf; c.h *= qf; c.l *= qf; c.c *= qf; });
               const dh = Math.max(...R.map((c) => c.h)), dl = Math.min(...R.map((c) => c.l)),
                 ih = Math.max(...R.map((c) => Math.max(c.o, c.c))), il = Math.min(...R.map((c) => Math.min(c.o, c.c))),
                 sd = ih - il, xa = xO(t0), xb = xO(t1), xe = xO(t2), txt = xe - xa > 90,
