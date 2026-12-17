@@ -587,6 +587,13 @@
                 BP
               </button
               ><button
+                id="phTog"
+                class="a"
+                title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, one brick a day, the count at its left"
+              >
+                PH
+              </button
+              ><button
                 id="bzTog"
                 class=""
                 title="Blue zones (empty lead wings) on the chart"
@@ -3167,9 +3174,16 @@
         /* ZB: the time bells' zigzag */
         showZB = true,
         /* BP: each day's biggest bell's POC, until touched */
-        showBP = true;
+        showBP = true,
+        /* PH: the untouched BP lines as a profile, a brick a day */
+        showPH = true;
       const vpBx = new Map(),
         bpPoc = new Map();
+      function setShowPH(v) {
+        showPH = !!v;
+        $("phTog").className = showPH ? "a" : "";
+        schedule();
+      }
       function setShowBP(v) {
         showBP = !!v;
         $("bpTog").className = showBP ? "a" : "";
@@ -7490,32 +7504,47 @@
             g.restore();
             g.setLineDash([]);
           }
-          /* BP: each day's biggest bell's POC until touched */
-          if (showBP && cfg.main && !side && geo.length > 1 && k5.length) {
-            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1],
+          /* BP: each day's biggest bell's POC until touched; PH: the
+             untouched ones as a profile on the right, one brick a day */
+          if ((showBP || showPH) && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
               xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
-                : t > gZ.c.t + iv ? gZ.x + gZ.w + sw * (t - gZ.c.t - iv) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
                 : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })();
+            /* bp.js: the older days, worked out offline, with each
+               line's first touch (BPT, 0: none by BPE); a day the VP
+               worked out here wins */
+            const BP0 = window.BP || {}, BPT = window.BPT || {},
+              all = new Map(Object.entries(BP0).map(([k, v]) => [+k, v])),
+              ph = new Map(), stP = (volOfDay(dayOf(NOW())) || 400) / 10;
+            bpPoc.forEach((v, k) => all.set(k, v));
             g.save();
             g.beginPath();
             g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
             g.clip();
             g.strokeStyle = "#8e24aa";
             g.lineWidth = 2;
-            /* bp.js: the older days, worked out offline; a day the VP
-               worked out here wins */
-            const all = new Map(Object.entries(window.BP || {})
-              .map(([k, v]) => [+k, v]));
-            bpPoc.forEach((v, k) => all.set(k, v));
             all.forEach((px, dS) => {
-              const a = dS + DAY;
-              if (a > gZ.c.t + iv || a < k5[0].t) return;
-              let i = 0, j = k5.length;
-              while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a) i = h + 1; else j = h; }
-              for (; i < k5.length && !(k5[i].l <= px && k5[i].h >= px); i++);
+              const a = dS + DAY, kt = BP0[dS] === px ? BPT[dS] : undefined;
+              if (a > end) return;
+              let tc = kt > 0 ? kt : null;
+              if (!tc) {
+                /* not known touched: the candles from its start (or
+                   the first one held, when bp.js covers what is before) */
+                if (a < k5[0].t && kt === undefined) return;
+                let i = 0, j = k5.length;
+                const s0 = Math.max(a, k5[0].t);
+                while (i < j) { const h = (i + j) >> 1; if (k5[h].t < s0) i = h + 1; else j = h; }
+                for (; i < k5.length && !(k5[i].l <= px && k5[i].h >= px); i++);
+                if (i < k5.length) tc = k5[i].t;
+              }
+              if (!tc) {
+                const r = Math.floor(px / stP);
+                ph.set(r, (ph.get(r) || 0) + Math.ceil((NOW() - a) / DAY));
+              }
+              if (!showBP) return;
               /* touched on its first day: drawn to that day's end */
-              const b = i < k5.length ? Math.min(Math.max(k5[i].t + 3e5,
-                a + DAY), gZ.c.t + iv) : gZ.c.t + iv;
+              const b = tc ? Math.min(Math.max(tc + 3e5, a + DAY), end) : end;
               if (b < gA.c.t) return;
               g.beginPath();
               g.moveTo(xO(a), Y(px));
@@ -7523,6 +7552,24 @@
               g.stroke();
             });
             g.restore();
+            if (showPH && ph.size) {
+              const mx = Math.max(...ph.values()),
+                bw = Math.min(6, (0.35 * (px0 - x0)) / mx);
+              g.save();
+              g.font = "10px ui-monospace,Menlo,monospace";
+              g.textAlign = "right";
+              g.textBaseline = "middle";
+              ph.forEach((n, r) => {
+                const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2;
+                if (yc < top || yc > bot) return;
+                const h = Math.max(2, Math.abs(y1 - y2) - 1), w = n * bw;
+                g.fillStyle = "rgba(142,36,170,.45)";
+                g.fillRect(px0 - w, yc - h / 2, w, h);
+                g.fillStyle = "#6a1b9a";
+                g.fillText(n, px0 - w - 3, yc);
+              });
+              g.restore();
+            }
           }
           /* NT: where each bell was known */
           if (neat) ntTri.forEach(([x, y, col, s]) => {
@@ -10758,7 +10805,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 77;
+      const DEFAULTS_VER = 78;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -10795,6 +10842,7 @@
           showFL,
           showZB,
           showBP,
+          showPH,
           showBZ,
           showOI,
           showTO,
@@ -10933,6 +10981,8 @@
           setShowZB(st.showZB);
         if (st.dv >= 77 && typeof st.showBP === "boolean")
           setShowBP(st.showBP);
+        if (st.dv >= 78 && typeof st.showPH === "boolean")
+          setShowPH(st.showPH);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
         });
@@ -11242,6 +11292,7 @@
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("bpTog").onclick = () => setShowBP(!showBP);
+      $("phTog").onclick = () => setShowPH(!showPH);
       $("sscTog").onclick = () => setSscDepth((sscDepth + 1) % 6);
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
