@@ -596,7 +596,7 @@
               ><button
                 id="drTog"
                 class="a"
-                title="DR: the 09:30 - 10:30 New York range on BTCUSDT 5m candles (as the stats; put in FDUSD by the ratio at 10:30), Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (the hour's lowest and highest 5m close; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday in the TRUE sessions (the other side held; about 120 each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
+                title="DR: the 09:30 - 10:30 New York range on BTCUSDT 5m candles (as the stats; put in FDUSD by the ratio at 10:30), Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (the hour's lowest and highest 5m close; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday in the TRUE sessions (the other side held; about 120 each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), blue ladder = the usual give-back under the extreme since the confirmation (25 - 75%, median dashed; it steps with each new extreme, to the time 75% of give-backs were done), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
               >
                 DR
               </button
@@ -3288,13 +3288,15 @@
          120 each), SD from the hour's lowest / highest 5m close: the 25 / 50 /
          75% points of the deepest pullback (SD from the IDR edge), its minutes
          after the confirmation, the farthest extension (SD) and its minutes,
-         the extension after the deepest pullback and its minutes */
+         the extension after the deepest pullback and its minutes; last, the
+         give-back from the running extreme before the session's final one
+         (SD) and the minutes to its trough (the ladder) */
       const DR_T = [
-        [1, 86, [-0.68, -0.31, 0.01], [25, 80, 175], [0.58, 1.11, 2.09], [35, 120, 230], [0.12, 0.9, 1.81], [160, 240, 295]],
-        [2, 84, [-0.61, -0.21, 0.03], [25, 60, 160], [0.68, 1.24, 2.0], [35, 125, 210], [0.3, 1.0, 1.9], [140, 242, 285]],
-        [3, 78, [-0.79, -0.35, 0.05], [25, 70, 160], [0.64, 1.25, 2.08], [26, 95, 208], [0.22, 0.86, 1.94], [146, 220, 269]],
-        [4, 84, [-0.49, -0.19, 0.06], [10, 40, 130], [0.77, 1.32, 2.12], [40, 145, 200], [0.43, 1.06, 2.07], [150, 200, 280]],
-        [5, 85, [-0.6, -0.19, 0.05], [20, 75, 189], [0.64, 1.12, 2.16], [31, 102, 200], [0.14, 0.79, 1.76], [145, 220, 270]],
+        [1, 86, [-0.68, -0.31, 0.01], [25, 80, 175], [0.58, 1.11, 2.09], [35, 120, 230], [0.12, 0.9, 1.81], [160, 240, 295], [0.33, 0.62, 0.96], [18, 47, 91]],
+        [2, 84, [-0.61, -0.21, 0.03], [25, 60, 160], [0.68, 1.24, 2.0], [35, 125, 210], [0.3, 1.0, 1.9], [140, 242, 285], [0.36, 0.6, 0.93], [15, 43, 84]],
+        [3, 78, [-0.79, -0.35, 0.05], [25, 70, 160], [0.64, 1.25, 2.08], [26, 95, 208], [0.22, 0.86, 1.94], [146, 220, 269], [0.26, 0.63, 1.05], [15, 32, 97]],
+        [4, 84, [-0.49, -0.19, 0.06], [10, 40, 130], [0.77, 1.32, 2.12], [40, 145, 200], [0.43, 1.06, 2.07], [150, 200, 280], [0.35, 0.7, 1.09], [14, 48, 100]],
+        [5, 85, [-0.6, -0.19, 0.05], [20, 75, 189], [0.64, 1.12, 2.16], [31, 102, 200], [0.14, 0.79, 1.76], [145, 220, 270], [0.39, 0.57, 0.86], [17, 34, 82]],
       ];
       /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
@@ -7766,6 +7768,20 @@
               const xc = xO(tc), yc = Y(K[k].c);
               g.fillStyle = "#37474f";
               g.beginPath(); g.moveTo(xc - 6, yc + s * 5); g.lineTo(xc + 6, yc + s * 5); g.lineTo(xc, yc - s * 6); g.fill();
+              /* ladder: the usual give-back (25 - 75%, median dashed) under the
+                 extreme since the confirmation, one step a 5m candle, to the
+                 time 75% of give-backs were done; each step from closed candles */
+              let ex = s > 0 ? K[k].h : K[k].l;
+              const tl = tc + T[9][2] * 6e4, G = T[8];
+              for (let j = k + 1; j < K.length && K[j].t < tl; j++) {
+                const a = xO(K[j].t), b = xO(Math.min(K[j].t + M5, tl)), y1 = Y(ex - s * G[0] * sd), y2 = Y(ex - s * G[2] * sd), ym = Y(ex - s * G[1] * sd);
+                g.fillStyle = "rgba(13,71,161,.16)"; g.fillRect(a, Math.min(y1, y2), b - a, Math.abs(y2 - y1));
+                g.strokeStyle = "rgba(13,71,161,.7)"; g.lineWidth = 1;
+                g.beginPath(); g.moveTo(a, y1); g.lineTo(b, y1); g.moveTo(a, y2); g.lineTo(b, y2); g.stroke();
+                g.strokeStyle = "rgba(13,71,161,.9)"; g.setLineDash([3, 3]);
+                g.beginPath(); g.moveTo(a, ym); g.lineTo(b, ym); g.stroke(); g.setLineDash([]);
+                ex = s > 0 ? Math.max(ex, K[j].h) : Math.min(ex, K[j].l);
+              }
               const A = K.slice(k + 1);
               if (now < t2 || !A.length || K[K.length - 1].t < t2 - M5) continue;
               let b1 = null, b2 = null;
