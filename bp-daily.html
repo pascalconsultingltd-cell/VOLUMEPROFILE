@@ -1,0 +1,141 @@
+<!doctype html>
+<!-- BTCFDUSD daily candles with the BP lines (each day's biggest bell POC, from the next day until touched),
+     PH (lines untouched at the right edge, one brick a day waited) and PC (lines touched in view, dashed, days waited).
+     Wheel: zoom, drag: pan, double click: back to the latest days. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>BTCFDUSD daily BP</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font: 12px ui-monospace, Menlo, monospace; }
+  #bar { position: absolute; top: 6px; left: 10px; z-index: 1; display: flex; gap: 6px; align-items: center; }
+  #bar button { font: inherit; border: 1px solid #ccc; background: #fff; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+  #bar button.a { background: #8e24aa; color: #fff; border-color: #8e24aa; }
+  #info { color: #555; margin-left: 8px; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>BTCFDUSD 1D</b>
+  <button id="bpTog" class="a" title="BP: each day's biggest bell POC, from the next day until a candle touches it">BP</button>
+  <button id="phTog" class="a" title="PH: the BP lines still untouched at the right edge of the view, one brick a day waited">PH</button>
+  <button id="pcTog" class="a" title="PC: the BP lines touched in view, dashed, one brick a day waited before the touch">PC</button>
+  <span id="info"></span>
+</div>
+<canvas id="c"></canvas>
+<script src="bp.js"></script>
+<script>
+const DAY = 864e5, cv = document.getElementById("c"), g = cv.getContext("2d"), $ = (i) => document.getElementById(i);
+let K = [], n = 120, off = 0, show = { bp: true, ph: true, pc: true }, mouse = null;
+const BP = Object.entries(window.BP || {}).map(([k, v]) => [+k, v]).sort((a, b) => a[0] - b[0]), BPT = window.BPT || {};
+async function load() {
+  /* two calls of 1000 days: since 2024 */
+  let all = [], st = Date.UTC(2024, 0, 1);
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCFDUSD&interval=1d&limit=1000&startTime=${st}`);
+    const k = await r.json();
+    all = all.concat(k.map((x) => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })));
+    if (k.length < 1000) break;
+    st = k[k.length - 1][0] + DAY;
+  }
+  K = all;
+  draw();
+}
+/* first touch of each line: bp.js, else the daily candles from its start */
+function touch(d, px) {
+  if (BPT[d] > 0) return BPT[d];
+  for (const k of K) if (k.t >= d + DAY && k.l <= px && k.h >= px) return k.t;
+  return 0;
+}
+function draw() {
+  const W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = cv.clientHeight * devicePixelRatio;
+  g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const w = cv.clientWidth, h = cv.clientHeight, axW = 70, top = 34, bot = h - 24, px0 = w - axW;
+  g.clearRect(0, 0, w, h);
+  if (!K.length) return;
+  off = Math.max(0, Math.min(off, K.length - 5));
+  n = Math.max(10, Math.min(n, K.length));
+  /* the profile has its own panel right of the candles */
+  const PW = Math.min(340, 0.35 * (px0 - 10)), cR = px0 - PW,
+    z = K.length - off, a = Math.max(0, z - n), V = K.slice(a, z), sw = (cR - 10) / n,
+    X = (i) => 10 + (i + 0.5) * sw, t0 = V[0].t, tE = V[V.length - 1].t + DAY;
+  let lo = Math.min(...V.map((k) => k.l)), hi = Math.max(...V.map((k) => k.h));
+  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
+  const Y = (p) => top + (hi - p) / (hi - lo) * (bot - top), xT = (t) => 10 + (t - t0) / DAY * sw;
+  /* price axis */
+  g.fillStyle = "#666"; g.textAlign = "left"; g.textBaseline = "middle";
+  const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 6))) * [1, 2, 5, 10].find((m) => (hi - lo) / (Math.pow(10, Math.floor(Math.log10((hi - lo) / 6))) * m) <= 8);
+  g.strokeStyle = "#eee"; g.lineWidth = 1;
+  for (let p = Math.ceil(lo / step) * step; p < hi; p += step) {
+    g.beginPath(); g.moveTo(10, Y(p)); g.lineTo(px0, Y(p)); g.stroke();
+    g.fillText(Math.round(p), px0 + 6, Y(p));
+  }
+  /* date axis: month starts */
+  g.textAlign = "center"; g.textBaseline = "top";
+  V.forEach((k, i) => { const d = new Date(k.t); if (d.getUTCDate() === 1) g.fillText(d.toISOString().slice(0, 7), X(i), bot + 6); });
+  /* candles */
+  V.forEach((k, i) => {
+    const up = k.c >= k.o, cw = Math.max(1, sw * 0.7);
+    g.strokeStyle = g.fillStyle = up ? "#26a69a" : "#ef5350";
+    g.beginPath(); g.moveTo(X(i), Y(k.h)); g.lineTo(X(i), Y(k.l)); g.stroke();
+    g.fillRect(X(i) - cw / 2, Math.min(Y(k.o), Y(k.c)), cw, Math.max(1, Math.abs(Y(k.o) - Y(k.c))));
+  });
+  /* BP lines, PH (untouched at tE) and PC (touched in view) by rows of 1% of the price */
+  const stP = (hi + lo) / 2 * 0.01, ph = new Map(), pc = new Map();
+  g.fillStyle = "#faf7fb"; g.fillRect(cR, top, PW, bot - top);
+  g.save(); g.beginPath(); g.rect(10, top, cR - 10, bot - top); g.clip();
+  g.strokeStyle = "#8e24aa"; g.lineWidth = 2;
+  for (const [d, px] of BP) {
+    const s = d + DAY;
+    if (s >= tE) continue;
+    const tc = touch(d, px), r = Math.floor(px / stP);
+    if (!tc || tc >= tE) ph.set(r, (ph.get(r) || 0) + Math.ceil((tE - s) / DAY));
+    else if (tc >= t0) pc.set(r, (pc.get(r) || 0) + Math.ceil((tc - s + 1) / DAY));
+    if (!show.bp) continue;
+    const e = tc && tc < tE ? tc + DAY : tE;
+    if (e < t0) continue;
+    g.beginPath(); g.moveTo(xT(s), Y(px)); g.lineTo(xT(e), Y(px)); g.stroke();
+  }
+  g.restore();
+  const bw = 14, cap = PW - 40;
+  g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textAlign = "right"; g.textBaseline = "middle";
+  new Set([...(show.ph ? ph.keys() : []), ...(show.pc ? pc.keys() : [])]).forEach((r) => {
+    const y1 = Y(r * stP), y2 = Y((r + 1) * stP), yc = (y1 + y2) / 2, hh = Math.max(8, Math.abs(y1 - y2) - 1);
+    if (yc < top || yc > bot) return;
+    const nU = show.ph ? ph.get(r) || 0 : 0, nC = show.pc ? pc.get(r) || 0 : 0, wU = Math.min(nU * bw, cap);
+    let x = px0;
+    if (nU) {
+      g.fillStyle = "rgba(142,36,170,.45)"; g.fillRect(px0 - wU, yc - hh / 2, wU, hh);
+      g.fillStyle = "#6a1b9a"; g.fillText(nU, px0 - wU - 3, yc); x = px0 - wU - 30;
+    }
+    if (nC) {
+      const wC = Math.max(4, Math.min(nC * bw, x - cR - 34));  /* kept inside the panel */
+      g.strokeStyle = "#8e24aa"; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+      g.strokeRect(x - wC + 0.5, yc - hh / 2 + 0.5, wC - 1, hh - 1); g.setLineDash([]);
+      g.fillStyle = "#888"; g.fillText(nC, x - wC - 3, yc);
+    }
+  });
+  /* hover: the day's candle */
+  if (mouse && mouse.x < cR) {
+    const i = Math.floor((mouse.x - 10) / sw), k = V[i];
+    if (k) $("info").textContent = `${new Date(k.t).toISOString().slice(0, 10)}  O ${k.o}  H ${k.h}  L ${k.l}  C ${k.c}`;
+  }
+}
+cv.onwheel = (e) => { e.preventDefault(); n = Math.round(n * (e.deltaY > 0 ? 1.15 : 1 / 1.15)); draw(); };
+let drag = null;
+cv.onmousedown = (e) => { drag = { x: e.clientX, off }; };
+onmouseup = () => { drag = null; };
+cv.onmousemove = (e) => {
+  mouse = { x: e.offsetX, y: e.offsetY };
+  if (drag) off = drag.off + Math.round((e.clientX - drag.x) / ((cv.clientWidth - 80) * 0.65 / n));
+  draw();
+};
+cv.ondblclick = () => { off = 0; n = 120; draw(); };
+onresize = draw;
+for (const [id, k] of [["bpTog", "bp"], ["phTog", "ph"], ["pcTog", "pc"]])
+  $(id).onclick = () => { show[k] = !show[k]; $(id).className = show[k] ? "a" : ""; draw(); };
+load();
+</script>
+</body>
+</html>
