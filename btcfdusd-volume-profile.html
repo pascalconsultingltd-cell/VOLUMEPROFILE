@@ -596,7 +596,7 @@
               ><button
                 id="vxTog"
                 class="a"
-                title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over V2) or under it (close under), with the share of the 1m touches (2024-26) as far from V2 or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
+                title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster (none on that side in the hour before), then each close of the cluster further from V2 than its last point (a smaller %): an orange triangle over the candle (close over V2) or under it (close under), with the share of the 1m touches (2024-26) as far from V2 or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
               >
                 VX
               </button
@@ -2830,7 +2830,7 @@
       /* VX: today's orange triangles (the drawing's rule: a closed 5m close VXQ vols or more
          from V2, first of its cluster), on the last two closed candles */
       function vxEv() {
-        const now = Date.now(), d = dayOf(now), vf = volOfDay(d), ev = [], lf = {};
+        const now = Date.now(), d = dayOf(now), vf = volOfDay(d), ev = [], lf = {}, bz = {};
         let i = 0, j = k5.length, pv = 0, vv = 0, yv = null;
         while (i < j) { const h = (i + j) >> 1; if (k5[h].t < d - 864e5) i = h + 1; else j = h; }
         if (!(vf > 0) || !k5[i] || k5[i].t !== d - 864e5) return null;
@@ -2842,8 +2842,12 @@
           pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
           if (yv === null) continue;
           const w = Math.max(0, 1 - (c.t + 3e5 - d) / 432e5), m = w * yv + (1 - w) * pv / vv, s = c.c > m ? 1 : -1;
-          if (Math.abs(c.c - m) < VXQ * vf) continue;
-          if (!(c.t - lf[s] <= 36e5) && c.t + 3e5 < d + 864e5 && c.t + 9e5 > now)
+          const z = Math.abs(c.c - m) / vf;
+          if (z < VXQ) continue;
+          /* first of a cluster, or further than the cluster's last point (a smaller %) */
+          const nw = !(c.t - lf[s] <= 36e5) || z > bz[s];
+          if (nw) bz[s] = z;
+          if (nw && c.t + 3e5 < d + 864e5 && c.t + 9e5 > now)
             ev.push({ id: "vx" + c.t, up: s > 0, txt: vxPct(Math.abs(c.c - m) / vf) + " beyond, " + (Math.abs(c.c - m) / vf).toFixed(1) + " vol " + (s > 0 ? "over" : "under") + " V2, " + c.c.toFixed(0) });
           lf[s] = c.t;
         }
@@ -7706,7 +7710,7 @@
             g.lineWidth = 2;
             g.beginPath();
             /* yv: yesterday's final VWAP (its day counted from its 00:00 candle), v2: the blend's points */
-            let d = null, pv = 0, vv = 0, vf = 0, lf = {}, whole = false, yv = null;
+            let d = null, pv = 0, vv = 0, vf = 0, lf = {}, bz = {}, whole = false, yv = null;
             const fl = [], v2 = [];
             for (; i < k5.length && k5[i].t < end; i++) {
               const c = k5[i], e = c.t + 300000;
@@ -7715,7 +7719,7 @@
               if (!u || !(q > 0)) { if (q === undefined) loadUv5(); continue; }
               if (dayOf(c.t) !== d) {
                 yv = whole && vv > 0 && dayOf(c.t) === d + DAY ? pv / vv : null;
-                d = dayOf(c.t); pv = vv = 0; vf = volOfDay(d); lf = {}; whole = c.t === d;
+                d = dayOf(c.t); pv = vv = 0; vf = volOfDay(d); lf = {}; bz = {}; whole = c.t === d;
               }
               pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
               const m = pv / vv, x = xO(e), y = Y(m);
@@ -7724,10 +7728,10 @@
               const m2 = yv === null ? null : (() => { const w = Math.max(0, 1 - (e - d) / 432e5); return w * yv + (1 - w) * m; })();
               if (m2 !== null) v2.push([x, Y(m2), vv === q]);
               /* VX: the close VXQ vols or more from V2; a point = the first of a cluster
-                 (none on that side in the hour before) */
+                 (none on that side in the hour before), or a close further than the cluster's last point (a smaller %) */
               if (showVX && vf > 0 && m2 !== null && Math.abs(c.c - m2) >= VXQ * vf) {
-                const s = c.c > m2 ? 1 : -1;
-                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ s, t: e, v: Math.abs(c.c - m2) / vf, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
+                const s = c.c > m2 ? 1 : -1, z = Math.abs(c.c - m2) / vf;
+                if ((!(c.t - lf[s] <= 3600000) || z > bz[s]) && e < d + DAY) { fl.push({ s, t: e, v: z, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 }); bz[s] = z; }
                 lf[s] = c.t;
               }
             }
