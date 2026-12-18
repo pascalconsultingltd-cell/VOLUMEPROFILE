@@ -3294,15 +3294,15 @@
         /* V2: the day's VWAP blended with yesterday's final one */
         showV2 = true,
         /* CZ: coils (fast and choppy 10 minutes) */
-        showCZ = true,
+        showCZ = false,
         /* VX: closes in the outer 10% of the distance from the VWAP */
         showVX = true,
         /* JP: Lee-Mykland jumps on BTCUSDT 1m */
         showJP = true,
         /* DR: the 09:30 New York range and its usual pullback / extension */
-        showDR = true,
+        showDR = false,
         /* DT: the DR zone trades from drt.js */
-        showDT = true,
+        showDT = false,
         /* BP: each day's biggest bell's POC, until touched */
         showBP = false,
         /* PH: the untouched BP lines as a profile, a brick a day */
@@ -11354,7 +11354,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 87;
+      const DEFAULTS_VER = 88;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11460,7 +11460,9 @@
         /* version 82: the user's set of 2026-12-17 (3d, TL, ZB, VW, JP, Std
            5m, all else off, toggles folded); toggles saved before it are
            dropped once */
-        if (!(st.dv >= 82))
+        /* version 88: the user's set of 2026-12-18 (3d, TL, ZB, VW, V2, VX,
+           JP, Std 5m, all else off, toggles folded); older toggles dropped once */
+        if (!(st.dv >= 88))
           Object.keys(st).forEach((k) => /^(show|vp|pcPf|szDepth|sscDepth|ctl$)/.test(k) && delete st[k]);
         /* vol / B / O / L saved before version 2 of the
            defaults are ignored */
