@@ -6376,19 +6376,26 @@
                   return Math.min(tlV,
                     x <= w ? x : w + lg * Math.log1p((x - w) / lg));
                 },
-                s3 = (3 * vf) / 1.2816,
-                own = (c, sd) => rk.reduce((a, e) => e[5] !== sd ||
-                  Math.abs(c - e[2]) > s3 || (a &&
-                  Math.abs(c - a[2]) <= Math.abs(c - e[2])) ? a : e, null);
+                s3 = (3 * vf) / 1.2816;
+              /* only the excess: a row's volume less what its bells fill
+                 (each capped at its curve, as drawn below), grey */
+              const sg = s3 / 3, held = new Map();
+              rk.forEach(([, , px, , , sd]) => {
+                const bs = sd > 0 ? sp : dc.ps || [], vm = sd > 0 ? vw.rw : dp,
+                  r0 = Math.floor(px / P.step), R = Math.ceil(s3 / P.step);
+                for (let r = r0 - R; r <= r0 + R; r++) {
+                  const c = (r + 0.5) * P.step;
+                  if (Math.abs(c - px) > s3 || bs.some((O) => Math.abs(c - O.px) < Math.abs(c - px))) continue;
+                  const cell = ncdf(((r + 1) * P.step - px) / sg) - ncdf((r * P.step - px) / sg);
+                  held.set(r, (held.get(r) || 0) + Math.min(VOL_MASS * kv * cell, vm.get(r) || 0));
+                }
+              });
               if (tlPk > 0) {
                 Object.assign(P, { tlM, tlF: f });
+                g.fillStyle = "rgba(138,148,163,.5)";
                 vw.rw.forEach((v, r) => {
-                  const yT = Y((r + 1) * P.step), c = (r + 0.5) * P.step,
-                    e = own(c, 1) || own(c, -1);
-                  g.fillStyle = !e ? "rgba(41,121,255,.42)" : !e[3]
-                    ? "rgba(138,148,163,.5)" : e[3] > 0
-                    ? "rgba(8,153,129,.5)" : "rgba(0,0,0,.5)";
-                  g.fillRect(tlM - f(v), yT, f(v), Y(r * P.step) - yT);
+                  const x = v - (held.get(r) || 0), yT = Y((r + 1) * P.step);
+                  if (x > 0) g.fillRect(tlM - f(x), yT, f(x), Y(r * P.step) - yT);
                 });
               }
             }
