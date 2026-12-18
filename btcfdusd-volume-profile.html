@@ -596,7 +596,7 @@
               ><button
                 id="czTog"
                 class="a"
-                title="CZ: coils, fast but going nowhere (BTCUSDT 1s closes): at a minute's end, the last 10 minutes' path (the sum of the 1s moves) in the top 10% of its UTC hour (in the day's vol) and their net move under 4% of it; one per 30 min. A teal box over those 10 minutes, from their low to their high (to FDUSD by the 5m candle); a teal triangle at the first 1s close out of it (up over, down under), and one at the first close out on the other side after that if it turns (2 at most, until the next coil). The direction out of them was a coin over 2024-26 (box break, taker flow, last minute: 48-53%), but a 1 vol move followed 97% of them. Fixed at the minute, never changed after"
+                title="CZ: coils, fast but going nowhere (BTCUSDT 1s closes): at a minute's end, the last 10 minutes' path (the sum of the 1s moves) in the top 10% of its UTC hour (in the day's vol) and their net move under 4% of it; one per 30 min. Box = those 10 minutes, low to high (to FDUSD by the 5m candle), not drawn; a black triangle at the first closed candle of the chart closing out of it (up over, down under), and one at the first closing out on the other side after that if it turns (2 at most, until the next coil starts). The direction out of them was a coin over 2024-26 (box break, taker flow, last minute: 48-53%), but a 1 vol move followed 97% of them. Fixed at the minute, never changed after"
               >
                 CZ
               </button
@@ -2858,17 +2858,8 @@
           if (path < CZP[Math.floor((T - dS) / 36e5)] * vf || net > 0.04 * path) continue;
           let hi = -Infinity, lo = Infinity;
           for (let k = i0; k <= e; k++) hi = Math.max(hi, a[k][3]), lo = Math.min(lo, a[k][3]);
-          out.push({ t: T, hi, lo, i: i1 }); last = T;
+          out.push({ t: T, hi, lo }); last = T;
         }
-        /* its exits: the first 1s close out of the box (until the next coil), then the first out on the other side after it */
-        out.forEach((q, n) => {
-          const e = n + 1 < out.length ? out[n + 1].t - 6e5 : Infinity; q.x = [];
-          let s = 0;
-          for (let k = q.i; k < a.length && a[k][0] < e && q.x.length < 2; k++) {
-            const c = a[k][3], u = c > q.hi ? 1 : c < q.lo ? -1 : 0;
-            if (u && u !== s) q.x.push({ t: a[k][0] + 1000, p: c, up: u > 0 }), s = u;
-          }
-        });
         czMemo.set(dS, { v: out, n: a.length, end: d.end });
         return out;
       }
@@ -7826,23 +7817,29 @@
               const c = k5[i] && k5[i].t <= t - 1 ? k5[i] : k5[i - 1], u = c && uk5.get(c.t);
               return u ? c.c / u[3] : null;
             };
-            for (let dS = dayOf(gA.c.t); dS < end; dS = nextDay(dS))
-              for (const q of czDay(dS)) {
-                if (q.t < gA.c.t - 864e5 || q.t - 6e5 > end) continue;
-                const r = rOf(q.t);
-                if (!r) continue;
-                const xa = xO(q.t - 6e5), xb = xO(q.t), ya = Y(q.hi * r), yb = Y(q.lo * r);
-                g.fillStyle = "rgba(0,137,123,.12)";
-                if (q.t >= gA.c.t) g.fillRect(xa, ya, xb - xa, yb - ya), g.strokeRect(xa, ya, xb - xa, yb - ya);
-                /* its first exit, and the first on the other side after it: a teal triangle at the close (up over the box, down under) */
-                g.fillStyle = "#00897b";
-                for (const x of q.x) {
-                  const rx = rOf(x.t);
-                  if (!rx || x.t < gA.c.t || x.t > end) continue;
-                  const px = xO(x.t), py = Y(x.p * rx), s = x.up ? 1 : -1;
-                  g.beginPath(); g.moveTo(px, py + 2 * s); g.lineTo(px - 5, py + 10 * s); g.lineTo(px + 5, py + 10 * s); g.fill();
-                }
+            const Q = [];
+            for (let dS = dayOf(gA.c.t) - 864e5; dS < end; dS = nextDay(dS)) Q.push(...czDay(dS));
+            Q.forEach((q, n) => {
+              if (q.t - 6e5 > end) return;
+              const r = rOf(q.t);
+              if (!r) return;
+              const hi = q.hi * r, lo = q.lo * r;
+              /* its exits: the first closed candle of the chart closing out of the box (until the next coil starts), then the first
+                 closing out on the other side after it: a black triangle under (up) or over (down) that candle's close, 2 at most */
+              const e = n + 1 < Q.length ? Q[n + 1].t - 6e5 : Infinity;
+              g.fillStyle = "#000";
+              let sd = 0, k = 0;
+              for (const o of geo) {
+                const c = o.c;
+                if (c.t < q.t || c.t >= e || c.t + iv > NOW()) continue;
+                const u = c.c > hi ? 1 : c.c < lo ? -1 : 0;
+                if (!u || u === sd) continue;
+                sd = u; k++;
+                const px = o.x + o.w / 2, py = Y(c.c), s = u > 0 ? 1 : -1;
+                g.beginPath(); g.moveTo(px, py + 2 * s); g.lineTo(px - 5, py + 10 * s); g.lineTo(px + 5, py + 10 * s); g.fill();
+                if (k === 2) break;
               }
+            });
             g.restore();
           }
           /* JP: each jump a magenta bar at its minute, from the close
