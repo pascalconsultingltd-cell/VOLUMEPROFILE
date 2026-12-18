@@ -596,7 +596,7 @@
               ><button
                 id="vxTog"
                 class="a"
-                title="VX: VWAP extremes. A closed 5m candle whose close is further from the day's VWAP (VW) than 90% of the closes at that hour (in the day's vol, by hour, 2024-25: 0.6 vol at 00h, 2.1 at 09h, 4.2 at 23h UTC), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over the VWAP) or under it (close under)., with its distance from the VWAP at that close in the day's vol. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
+                title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over V2) or under it (close under), with its distance from V2 at that close in the day's vol. No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
               >
                 VX
               </button
@@ -2827,21 +2827,24 @@
         }
         return { ctx: "ma", ev };
       }
-      /* VX: today's orange triangles (the drawing's rule: a closed 5m close past the hour's 90%
-         distance from the day's VWAP, first of its cluster), on the last two closed candles */
+      /* VX: today's orange triangles (the drawing's rule: a closed 5m close VXQ vols or more
+         from V2, first of its cluster), on the last two closed candles */
       function vxEv() {
         const now = Date.now(), d = dayOf(now), vf = volOfDay(d), ev = [], lf = {};
-        let i = 0, j = k5.length, pv = 0, vv = 0;
-        while (i < j) { const h = (i + j) >> 1; if (k5[h].t < d) i = h + 1; else j = h; }
-        if (!(vf > 0)) return null;
+        let i = 0, j = k5.length, pv = 0, vv = 0, yv = null;
+        while (i < j) { const h = (i + j) >> 1; if (k5[h].t < d - 864e5) i = h + 1; else j = h; }
+        if (!(vf > 0) || !k5[i] || k5[i].t !== d - 864e5) return null;
         for (; i < k5.length && k5[i].t + 3e5 <= now; i++) {
           const c = k5[i], u = uk5.get(c.t), q = uv5.get(c.t);
           if (!u || !(q > 0)) continue;
+          /* yesterday's final VWAP, then today's running one */
+          if (c.t >= d && yv === null) { if (!(vv > 0)) return null; yv = pv / vv; pv = vv = 0; }
           pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
-          const m = pv / vv, s = c.c > m ? 1 : -1;
-          if (Math.abs(c.c - m) < VXQ[Math.floor((c.t - d) / 36e5)] * vf) continue;
+          if (yv === null) continue;
+          const w = Math.max(0, 1 - (c.t + 3e5 - d) / 432e5), m = w * yv + (1 - w) * pv / vv, s = c.c > m ? 1 : -1;
+          if (Math.abs(c.c - m) < VXQ * vf) continue;
           if (!(c.t - lf[s] <= 36e5) && c.t + 3e5 < d + 864e5 && c.t + 9e5 > now)
-            ev.push({ id: "vx" + c.t, up: s > 0, txt: (Math.abs(c.c - m) / vf).toFixed(1) + " vol " + (s > 0 ? "over" : "under") + " the VWAP, " + c.c.toFixed(0) });
+            ev.push({ id: "vx" + c.t, up: s > 0, txt: (Math.abs(c.c - m) / vf).toFixed(1) + " vol " + (s > 0 ? "over" : "under") + " V2, " + c.c.toFixed(0) });
           lf[s] = c.t;
         }
         return { ctx: "vx", ev };
@@ -3340,8 +3343,8 @@
       /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
         nyC = new Map();
-      /* VX: 90% of |5m close - the day's VWAP| / the day's vol, by UTC hour (2024-25) */
-      const VXQ = [0.59, 0.96, 1.17, 1.33, 1.46, 1.55, 1.67, 1.84, 2.01, 2.1, 2.13, 2.23, 2.3, 2.48, 2.95, 3.34, 3.62, 3.85, 3.89, 4.16, 4.28, 4.07, 4.11, 4.22];
+      /* VX: 90% of |5m close - V2| / the day's vol, every hour (2024-26) */
+      const VXQ = 3.49;
       function nyOpen(d) {
         if (!nyC.has(d)) nyC.set(d, d + (+nyFmt.format(d + 13.5 * 36e5) === 9 ? 13.5 : 14.5) * 36e5);
         return nyC.get(d);
@@ -7688,8 +7691,8 @@
               xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
                 : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
                 : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })(),
-              /* V2 needs the day before the first one shown, whole */
-              a0 = dayOf(gA.c.t) - (showV2 ? DAY : 0), now = NOW();
+              /* V2 (and VX on it) needs the day before the first one shown, whole */
+              a0 = dayOf(gA.c.t) - (showV2 || showVX ? DAY : 0), now = NOW();
             let i = 0, j = k5.length;
             while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a0) i = h + 1; else j = h; }
             g.save();
@@ -7715,12 +7718,13 @@
               const m = pv / vv, x = xO(e), y = Y(m);
               if (vv === q) g.moveTo(x, y); else g.lineTo(x, y);
               /* V2: yesterday's weight 1 at 00:00, 0 from 12:00 */
-              if (yv !== null) { const w = Math.max(0, 1 - (e - d) / 432e5); v2.push([x, Y(w * yv + (1 - w) * m), vv === q]); }
-              /* VX: the close past the hour's 90% distance from the VWAP; a point = the first
-                 of a cluster (none on that side in the hour before) */
-              if (showVX && vf > 0 && Math.abs(c.c - m) >= VXQ[Math.floor((c.t - d) / 3600000)] * vf) {
-                const s = c.c > m ? 1 : -1;
-                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ s, t: e, v: Math.abs(c.c - m) / vf, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
+              const m2 = yv === null ? null : (() => { const w = Math.max(0, 1 - (e - d) / 432e5); return w * yv + (1 - w) * m; })();
+              if (m2 !== null) v2.push([x, Y(m2), vv === q]);
+              /* VX: the close VXQ vols or more from V2; a point = the first of a cluster
+                 (none on that side in the hour before) */
+              if (showVX && vf > 0 && m2 !== null && Math.abs(c.c - m2) >= VXQ * vf) {
+                const s = c.c > m2 ? 1 : -1;
+                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ s, t: e, v: Math.abs(c.c - m2) / vf, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
                 lf[s] = c.t;
               }
             }
@@ -7742,7 +7746,7 @@
               g.beginPath();
               g.moveTo(x, p.y - 6 * p.s); g.lineTo(x - 4, p.y); g.lineTo(x + 4, p.y);
               g.fill();
-              /* its distance from the VWAP at that close, in the day's vol */
+              /* its distance from V2 at that close, in the day's vol */
               g.strokeText(t, x, p.y - 14 * p.s); g.fillText(t, x, p.y - 14 * p.s);
             }
             g.restore();
