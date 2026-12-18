@@ -17,7 +17,8 @@
 <body>
 <div id="bar">
   <b>Volume away from the VWAP</b>
-  <select id="day" title="the month's finished days together, or one day"></select>
+  <select id="per" title="all days, a year or a month"></select>
+  <select id="day" title="the period's days together, or one day of a month"></select>
   <span>step</span>
   <button data-s="0.1">0.1</button><button data-s="0.25" class="a">0.25</button><button data-s="0.5">0.5</button><span>vol</span>
   <span id="info"></span>
@@ -26,31 +27,43 @@
 <script src="vwd.js"></script>
 <script>
 const W0 = window.VWD, cv = document.getElementById("c"), g = cv.getContext("2d"), $ = (i) => document.getElementById(i);
-let step = 0.25, pick = "all";
-$("day").innerHTML = `<option value="all">${W0.month}: all ${Object.keys(W0.days).length} days</option>` +
-  Object.keys(W0.days).map((d) => `<option value="${d}">${d} (vol ${W0.days[d].vol})</option>`).join("");
+let step = 0.25, per = "", pick = "all";
+const DS = Object.keys(W0.days).sort(), uniq = (a) => [...new Set(a)], n = (p) => DS.filter((d) => d.startsWith(p)).length;
+/* periods: every day, each year, each month (newest first); a month lists its days */
+$("per").innerHTML = [["", `all ${DS.length} days`], ...uniq(DS.map((d) => d.slice(0, 4))).reverse().map((y) => [y, `${y} (${n(y)} days)`]),
+  ...uniq(DS.map((d) => d.slice(0, 7))).reverse().map((m) => [m, `${m} (${n(m)} days)`])].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+function days() {
+  $("day").innerHTML = `<option value="all">all its days</option>` + (per.length === 7 ? DS.filter((d) => d.startsWith(per))
+    .map((d) => `<option value="${d}">${d} (vol ${W0.days[d].vol})</option>`).join("") : "");
+  pick = "all";
+}
+$("per").onchange = (e) => { per = e.target.value; days(); draw(); };
 $("day").onchange = (e) => { pick = e.target.value; draw(); };
+days();
 document.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => {
   step = +b.dataset.s; document.querySelectorAll("[data-s]").forEach((x) => x.className = x === b ? "a" : ""); draw();
 });
 /* fine buckets (0.05 vol, centred) -> rows of `step`, centred on 0: row r holds [r - 1/2, r + 1/2) x step */
 function rows() {
-  const R = new Map(), days = pick === "all" ? Object.values(W0.days) : [W0.days[pick]];
+  const R = new Map(), days = pick === "all" ? DS.filter((d) => d.startsWith(per)).map((d) => W0.days[d]) : [W0.days[pick]];
   let tot = 0, s1 = 0, s2 = 0, up = 0, F = [];
   for (const D of days) for (const [k, v] of Object.entries(D.h)) {
-    const x = +k * W0.step, r = Math.round(x / step);
-    R.set(r, (R.get(r) || 0) + v); tot += v; s1 += x * v; s2 += x * x * v; if (x > 0) up += v; F.push([Math.abs(x), v]);
+    const x = +k * W0.step;
+    tot += v; s1 += x * v; s2 += x * x * v; if (x > 0) up += v; F.push([Math.abs(x), v, x]);
   }
   F.sort((a, b) => a[0] - b[0]);
   const q = (p) => { let c = 0; for (const [x, v] of F) if ((c += v) >= p * tot) return x; return 0; },
     within = (w) => F.reduce((s, [x, v]) => s + (x <= w ? v : 0), 0) / tot;
+  /* the outer 0.5% of the volume merged into the end rows */
+  const L = Math.max(1, Math.round(q(0.995) / step));
+  for (const [, v, x] of F) { const r = Math.max(-L, Math.min(L, Math.round(x / step))); R.set(r, (R.get(r) || 0) + v); }
   const m = s1 / tot;
-  return { R, tot, m, sd: Math.sqrt(s2 / tot - m * m), up: up / tot, q50: q(0.5), q90: q(0.9), q99: q(0.99), within };
+  return { R, L, tot, m, sd: Math.sqrt(s2 / tot - m * m), up: up / tot, q50: q(0.5), q90: q(0.9), q99: q(0.99), within };
 }
 function draw() {
   const W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = cv.clientHeight * devicePixelRatio;
   g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-  const w = cv.clientWidth, h = cv.clientHeight, top = 76, bot = h - 20, tick = Math.max(1, Math.round(1 / step)), x0 = 90, x1 = w - 150;
+  const w = cv.clientWidth, h = cv.clientHeight, top = 92, bot = h - 20, tick = Math.max(1, Math.round(1 / step)), x0 = 90, x1 = w - 150;
   g.clearRect(0, 0, w, h);
   const S = rows(), ks = [...S.R.keys()], lo = Math.min(...ks), hi = Math.max(...ks), n = hi - lo + 1,
     rh = (bot - top) / n, mx = Math.max(...S.R.values());
@@ -65,9 +78,9 @@ function draw() {
     const v = S.R.get(r) || 0, y = top + (hi - r) * rh, bw = (x1 - x0) * v / mx;
     g.fillStyle = r === 0 ? "#0d47a1" : r > 0 ? "rgba(46,125,50,.55)" : "rgba(198,40,40,.55)";
     g.fillRect(x0, y + 0.5, bw, Math.max(1, rh - 1));
-    if (rh >= 11 || r % tick === 0) {  /* thin rows: a label each vol */
+    if (rh >= 11 || r % tick === 0 || Math.abs(r) === S.L) {  /* thin rows: a label each vol */
       g.fillStyle = "#333"; g.textAlign = "right";
-      g.fillText(`${r > 0 ? "+" : ""}${(r * step).toFixed(2)}`, x0 - 8, y + rh / 2);
+      g.fillText(`${Math.abs(r) === S.L ? (r > 0 ? "from " : "to ") : ""}${r > 0 ? "+" : ""}${(r * step).toFixed(2)}`, x0 - 8, y + rh / 2);
       g.textAlign = "left"; g.fillStyle = "#555";
       if (v) g.fillText(`${(100 * v / S.tot).toFixed(1)}%  (within ${(100 * C.get(Math.abs(r))).toFixed(0)}%)`, x0 + bw + 6, y + rh / 2);
     }
