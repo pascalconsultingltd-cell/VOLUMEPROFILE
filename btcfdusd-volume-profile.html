@@ -587,6 +587,13 @@
                 VW
               </button
               ><button
+                id="vxTog"
+                class="a"
+                title="VX: VWAP extremes. A closed 5m candle whose close is further from the day's VWAP (VW) than 90% of the closes at that hour (in the day's vol, by hour, 2024-25: 0.6 vol at 00h, 2.1 at 09h, 4.2 at 23h UTC): an orange triangle over the candle (close over the VWAP) or under it (close under). Fixed at the close, never changed after"
+              >
+                VX
+              </button
+              ><button
                 id="jpTog"
                 class="a"
                 title="JP: jumps, the Lee-Mykland test on BTCUSDT 1m returns (each against the bipower vol of the 240 minutes before, 1% level): a magenta bar from the close before the jump to the close after, at its minute, never changed after. Since 2024 from jp.js, today live from 1m candles"
@@ -3215,6 +3222,8 @@
         showZB = true,
         /* VW: the day's VWAP (BTCUSDT in FDUSD) */
         showVW = true,
+        /* VX: closes in the outer 10% of the distance from the VWAP */
+        showVX = true,
         /* JP: Lee-Mykland jumps on BTCUSDT 1m */
         showJP = true,
         /* DR: the 09:30 New York range and its usual pullback / extension */
@@ -3301,6 +3310,8 @@
       /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
         nyC = new Map();
+      /* VX: 90% of |5m close - the day's VWAP| / the day's vol, by UTC hour (2024-25) */
+      const VXQ = [0.59, 0.96, 1.17, 1.33, 1.46, 1.55, 1.67, 1.84, 2.01, 2.1, 2.13, 2.23, 2.3, 2.48, 2.95, 3.34, 3.62, 3.85, 3.89, 4.16, 4.28, 4.07, 4.11, 4.22];
       function nyOpen(d) {
         if (!nyC.has(d)) nyC.set(d, d + (+nyFmt.format(d + 13.5 * 36e5) === 9 ? 13.5 : 14.5) * 36e5);
         return nyC.get(d);
@@ -3308,6 +3319,11 @@
       function setShowVW(v) {
         showVW = !!v;
         $("vwTog").className = showVW ? "a" : "";
+        schedule();
+      }
+      function setShowVX(v) {
+        showVX = !!v;
+        $("vxTog").className = showVX ? "a" : "";
         schedule();
       }
       function setShowBP(v) {
@@ -7632,7 +7648,7 @@
           }
           /* VW: the day's running VWAP, BTCUSDT's in FDUSD, a point at
              each closed 5m candle; a new day starts again */
-          if (showVW && cfg.main && !side && geo.length > 1 && k5.length) {
+          if ((showVW || showVX) && cfg.main && !side && geo.length > 1 && k5.length) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
               xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
                 : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
@@ -7647,18 +7663,28 @@
             g.strokeStyle = "#ef6c00";
             g.lineWidth = 2;
             g.beginPath();
-            let d = null, pv = 0, vv = 0;
+            let d = null, pv = 0, vv = 0, vf = 0;
+            const fl = [];
             for (; i < k5.length && k5[i].t < end; i++) {
               const c = k5[i], e = c.t + 300000;
               if (e > now) break;
               const u = uk5.get(c.t), q = uv5.get(c.t);
               if (!u || !(q > 0)) { if (q === undefined) loadUv5(); continue; }
-              if (dayOf(c.t) !== d) { d = dayOf(c.t); pv = vv = 0; }
+              if (dayOf(c.t) !== d) { d = dayOf(c.t); pv = vv = 0; vf = volOfDay(d); }
               pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
-              const x = xO(e), y = Y(pv / vv);
+              const m = pv / vv, x = xO(e), y = Y(m);
               if (vv === q) g.moveTo(x, y); else g.lineTo(x, y);
+              /* VX: the close past the hour's 90% distance from the VWAP */
+              if (showVX && vf > 0 && Math.abs(c.c - m) >= VXQ[Math.floor((c.t - d) / 3600000)] * vf)
+                fl.push(c.c > m ? [xO(c.t + 150000), Y(c.h) - 3, -1] : [xO(c.t + 150000), Y(c.l) + 3, 1]);
             }
-            g.stroke();
+            if (showVW) g.stroke();
+            g.fillStyle = "#ef6c00";
+            for (const [x, y, sg] of fl) {
+              g.beginPath();
+              g.moveTo(x, y + 6 * sg); g.lineTo(x - 4, y); g.lineTo(x + 4, y);
+              g.fill();
+            }
             g.restore();
           }
           /* JP: each jump a magenta bar at its minute, from the close
@@ -11172,7 +11198,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 84;
+      const DEFAULTS_VER = 85;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11209,6 +11235,7 @@
           showFL,
           showZB,
           showVW,
+          showVX,
           showJP,
           showDR,
           showDT,
@@ -11362,6 +11389,8 @@
           setShowPC(st.showPC);
         if (st.dv >= 80 && typeof st.showVW === "boolean")
           setShowVW(st.showVW);
+        if (st.dv >= 85 && typeof st.showVX === "boolean")
+          setShowVX(st.showVX);
         if (st.dv >= 81 && typeof st.showJP === "boolean")
           setShowJP(st.showJP);
         if (st.dv >= 83 && typeof st.showDR === "boolean")
@@ -11677,6 +11706,7 @@
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
+      $("vxTog").onclick = () => setShowVX(!showVX);
       $("jpTog").onclick = () => (setShowJP(!showJP), jpTick());
       $("drTog").onclick = () => setShowDR(!showDR);
       $("dtTog").onclick = () => setShowDT(!showDT);
