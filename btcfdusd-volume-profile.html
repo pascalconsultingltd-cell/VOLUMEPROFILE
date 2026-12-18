@@ -6325,8 +6325,8 @@
                volume's scale and capped at the curve; the lead
                wing's empty part red (closed volume, as BF) */
             /* TL: the day as an OHLC bar at the leftmost bell's axis, where
-               the volume starts (tlM): high to low, open ticked left, close
-               right (today: live) */
+               the volume starts (tlM): high to low capped with a dash, open
+               ticked left, close right (today: live) */
             if (vpTL && tlC) {
               const [o, c, h, l] = tlC,
                 xl = rk.length ? Math.min(...rk.map((e) => tlX(e[0])))
@@ -6337,11 +6337,16 @@
               g.beginPath();
               g.moveTo(xl, Y(h));
               g.lineTo(xl, Y(l));
+              g.moveTo(xl - 9, Y(h));
+              g.lineTo(xl + 9, Y(h));
+              g.moveTo(xl - 9, Y(l));
+              g.lineTo(xl + 9, Y(l));
+              /* open / close ticks a bit longer than a bell's belly */
               if (o != null) {
-                g.moveTo(xl - 9, Y(o));
+                g.moveTo(xl - 1.2 * tlW, Y(o));
                 g.lineTo(xl, Y(o));
                 g.moveTo(xl, Y(c));
-                g.lineTo(xl + 9, Y(c));
+                g.lineTo(xl + 1.2 * tlW, Y(c));
               }
               g.stroke();
             }
