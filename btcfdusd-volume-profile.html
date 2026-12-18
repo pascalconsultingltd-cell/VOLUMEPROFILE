@@ -589,7 +589,7 @@
               ><button
                 id="vxTog"
                 class="a"
-                title="VX: VWAP extremes. A closed 5m candle whose close is further from the day's VWAP (VW) than 90% of the closes at that hour (in the day's vol, by hour, 2024-25: 0.6 vol at 00h, 2.1 at 09h, 4.2 at 23h UTC), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over the VWAP) or under it (close under). Fixed at the close, never changed after"
+                title="VX: VWAP extremes. A closed 5m candle whose close is further from the day's VWAP (VW) than 90% of the closes at that hour (in the day's vol, by hour, 2024-25: 0.6 vol at 00h, 2.1 at 09h, 4.2 at 23h UTC), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over the VWAP) or under it (close under)., with its distance from the VWAP at that close in the day's vol. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
               >
                 VX
               </button
@@ -2759,6 +2759,7 @@
           zz: "ZZ",
           ma: "MA",
           vp: "VP",
+          vx: "VX",
         };
       let alerts = {},
         actx = null,
@@ -2819,7 +2820,27 @@
         }
         return { ctx: "ma", ev };
       }
+      /* VX: today's orange triangles (the drawing's rule: a closed 5m close past the hour's 90%
+         distance from the day's VWAP, first of its cluster), on the last two closed candles */
+      function vxEv() {
+        const now = Date.now(), d = dayOf(now), vf = volOfDay(d), ev = [], lf = {};
+        let i = 0, j = k5.length, pv = 0, vv = 0;
+        while (i < j) { const h = (i + j) >> 1; if (k5[h].t < d) i = h + 1; else j = h; }
+        if (!(vf > 0)) return null;
+        for (; i < k5.length && k5[i].t + 3e5 <= now; i++) {
+          const c = k5[i], u = uk5.get(c.t), q = uv5.get(c.t);
+          if (!u || !(q > 0)) continue;
+          pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
+          const m = pv / vv, s = c.c > m ? 1 : -1;
+          if (Math.abs(c.c - m) < VXQ[Math.floor((c.t - d) / 36e5)] * vf) continue;
+          if (!(c.t - lf[s] <= 36e5) && c.t + 3e5 < d + 864e5 && c.t + 9e5 > now)
+            ev.push({ id: "vx" + c.t, up: s > 0, txt: (Math.abs(c.c - m) / vf).toFixed(1) + " vol " + (s > 0 ? "over" : "under") + " the VWAP, " + c.c.toFixed(0) });
+          lf[s] = c.t;
+        }
+        return { ctx: "vx", ev };
+      }
       function alEvents(w) {
+        if (w === "vx") return vxEv();
         if (w === "ma") {
           /* bold purple: the bells of the last 30m close are worked
              out while drawing (a background tab skips frames) */
@@ -7678,17 +7699,24 @@
                  of a cluster (none on that side in the hour before) */
               if (showVX && vf > 0 && Math.abs(c.c - m) >= VXQ[Math.floor((c.t - d) / 3600000)] * vf) {
                 const s = c.c > m ? 1 : -1;
-                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ s, t: e, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
+                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ s, t: e, v: Math.abs(c.c - m) / vf, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
                 lf[s] = c.t;
               }
             }
             if (showVW) g.stroke();
             g.fillStyle = "#ef6c00";
+            g.font = "bold 10px ui-monospace,Menlo,monospace";
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            g.lineWidth = 3;
+            g.strokeStyle = "rgba(255,255,255,.9)";
             for (const p of fl) {
-              const x = xO(p.t - 150000);
+              const x = xO(p.t - 150000), t = p.v.toFixed(1) + " vol";
               g.beginPath();
               g.moveTo(x, p.y - 6 * p.s); g.lineTo(x - 4, p.y); g.lineTo(x + 4, p.y);
               g.fill();
+              /* its distance from the VWAP at that close, in the day's vol */
+              g.strokeText(t, x, p.y - 14 * p.s); g.fillText(t, x, p.y - 14 * p.s);
             }
             g.restore();
           }
@@ -8660,6 +8688,7 @@
               alIcons("main", px0 - 2, 0, "HA");
               alIcons("zz", px0 - 2, 1, "ZZ");
               if (showI) alIcons("ma", px0 - 2, 2, "MA");
+              if (showVX) alIcons("vx", px0 - 2, 3, "VX");
             }
           } else alIcons("mini", px0 - 2);
           /* the waiting axis tags, ladder ones underneath */
