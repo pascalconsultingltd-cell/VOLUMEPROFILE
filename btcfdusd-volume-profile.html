@@ -6324,40 +6324,26 @@
                the volume over the P's curves) stronger, at the day
                volume's scale and capped at the curve; the lead
                wing's empty part red (closed volume, as BF) */
-            /* TL: the bells within the day's candle, see-through:
-               from the leftmost bell's axis to the rightmost bell's
-               tip, body open to close (today: live), the wick high to
-               low on its left edge, where the volume starts (tlM) */
+            /* TL: the day as an OHLC bar at the leftmost bell's axis, where
+               the volume starts (tlM): high to low, open ticked left, close
+               right (today: live) */
             if (vpTL && tlC) {
               const [o, c, h, l] = tlC,
                 xl = rk.length ? Math.min(...rk.map((e) => tlX(e[0])))
-                  : cx0 - lmK * colW + 3 + tlV,
-                xr = rk.length ? Math.max(...rk.map((e) =>
-                  tlX(e[0]) + tlW)) : cx0 + colW - 5,
-                yo = Y(Math.max(o, c)), yc = Y(Math.min(o, c));
+                  : cx0 - lmK * colW + 3 + tlV;
               tlM = xl;
-              g.strokeStyle = g.fillStyle = o != null && c < o
-                ? "#000" : "#089981";
-              g.globalAlpha = 0.6;
-              g.lineWidth = 2;
-              g.beginPath();
-              if (o != null) g.rect(xl, yo, xr - xl, Math.max(1, yc - yo));
-              g.stroke();
-              /* its left edge bold, high to low, capped with a dash
-                 (as the day's candle out of TL) */
-              g.globalAlpha = 1;
+              g.strokeStyle = o != null && c < o ? "#000" : "#089981";
               g.lineWidth = 3;
               g.beginPath();
               g.moveTo(xl, Y(h));
               g.lineTo(xl, Y(l));
-              g.moveTo(xl - 9, Y(h));
-              g.lineTo(xl + 9, Y(h));
-              g.moveTo(xl - 9, Y(l));
-              g.lineTo(xl + 9, Y(l));
+              if (o != null) {
+                g.moveTo(xl - 9, Y(o));
+                g.lineTo(xl, Y(o));
+                g.moveTo(xl, Y(c));
+                g.lineTo(xl + 9, Y(c));
+              }
               g.stroke();
-              g.globalAlpha = 0.07;
-              if (o != null) g.fillRect(xl, yo, xr - xl, Math.max(1, yc - yo));
-              g.globalAlpha = 1;
             }
             /* the day's volume, every row: its bell's colour (the P's,
                else the D's: green, black, grey as on the right; pale
