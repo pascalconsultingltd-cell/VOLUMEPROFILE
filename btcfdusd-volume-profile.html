@@ -596,7 +596,7 @@
               ><button
                 id="vxTog"
                 class="a"
-                title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over V2) or under it (close under), with its distance from V2 at that close in the day's vol. No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
+                title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over V2) or under it (close under), with the share of the 1m touches (2024-26) as far from V2 or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
               >
                 VX
               </button
@@ -2844,7 +2844,7 @@
           const w = Math.max(0, 1 - (c.t + 3e5 - d) / 432e5), m = w * yv + (1 - w) * pv / vv, s = c.c > m ? 1 : -1;
           if (Math.abs(c.c - m) < VXQ * vf) continue;
           if (!(c.t - lf[s] <= 36e5) && c.t + 3e5 < d + 864e5 && c.t + 9e5 > now)
-            ev.push({ id: "vx" + c.t, up: s > 0, txt: (Math.abs(c.c - m) / vf).toFixed(1) + " vol " + (s > 0 ? "over" : "under") + " V2, " + c.c.toFixed(0) });
+            ev.push({ id: "vx" + c.t, up: s > 0, txt: vxPct(Math.abs(c.c - m) / vf) + " beyond, " + (Math.abs(c.c - m) / vf).toFixed(1) + " vol " + (s > 0 ? "over" : "under") + " V2, " + c.c.toFixed(0) });
           lf[s] = c.t;
         }
         return { ctx: "vx", ev };
@@ -3344,7 +3344,10 @@
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
         nyC = new Map();
       /* VX: 90% of |5m close - V2| / the day's vol, every hour (2024-26) */
-      const VXQ = 3.49;
+      const VXQ = 3.49,
+        /* % of the 1m touches 2024-26 at that distance from V2 or further, both sides (vwap-dist.html, V2, vol / 20, beyond), every 0.1 vol from 0 to 10 */
+        VXB = [100.0, 96.9, 92.77, 88.7, 84.71, 80.81, 77.05, 73.41, 69.92, 66.56, 63.33, 60.2, 57.22, 54.4, 51.73, 49.17, 46.74, 44.43, 42.22, 40.13, 38.12, 36.19, 34.35, 32.61, 30.96, 29.4, 27.92, 26.54, 25.24, 23.99, 22.8, 21.67, 20.6, 19.57, 18.58, 17.64, 16.75, 15.9, 15.1, 14.36, 13.65, 12.99, 12.37, 11.78, 11.22, 10.69, 10.2, 9.73, 9.29, 8.87, 8.47, 8.09, 7.73, 7.38, 7.04, 6.72, 6.4, 6.1, 5.82, 5.55, 5.29, 5.04, 4.81, 4.6, 4.39, 4.2, 4.02, 3.85, 3.68, 3.53, 3.39, 3.25, 3.12, 3.0, 2.88, 2.76, 2.66, 2.56, 2.46, 2.36, 2.28, 2.19, 2.12, 2.04, 1.97, 1.9, 1.83, 1.77, 1.71, 1.65, 1.6, 1.55, 1.5, 1.45, 1.4, 1.36, 1.32, 1.28, 1.24, 1.21, 1.17],
+        vxPct = (z) => { const i = Math.min(99.999, z * 10), k = Math.floor(i), p = VXB[k] + (VXB[k + 1] - VXB[k]) * (i - k); return (z >= 10 ? "<" : "") + p.toFixed(p < 10 ? 1 : 0) + "%"; };
       function nyOpen(d) {
         if (!nyC.has(d)) nyC.set(d, d + (+nyFmt.format(d + 13.5 * 36e5) === 9 ? 13.5 : 14.5) * 36e5);
         return nyC.get(d);
@@ -7742,11 +7745,11 @@
             g.lineWidth = 3;
             g.strokeStyle = "rgba(255,255,255,.9)";
             for (const p of fl) {
-              const x = xO(p.t - 150000), t = p.v.toFixed(1) + " vol";
+              const x = xO(p.t - 150000), t = vxPct(p.v);
               g.beginPath();
               g.moveTo(x, p.y - 6 * p.s); g.lineTo(x - 4, p.y); g.lineTo(x + 4, p.y);
               g.fill();
-              /* its distance from V2 at that close, in the day's vol */
+              /* the share of the touches at its distance from V2 or further */
               g.strokeText(t, x, p.y - 14 * p.s); g.fillText(t, x, p.y - 14 * p.s);
             }
             g.restore();
