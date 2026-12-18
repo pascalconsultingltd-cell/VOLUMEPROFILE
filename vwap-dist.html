@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- BTCUSDT volume by its distance from the day's running VWAP (BTCUSDT in FDUSD, from 00:00 UTC), in the day's vol: a profile,
+     the centre brick traded within half a step of the VWAP. Data: vwd.js (vwd.py, 1m bars against the VWAP of the 5m bars closed before). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Volume away from the VWAP</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font: 12px ui-monospace, Menlo, monospace; }
+  #bar { position: absolute; top: 6px; left: 10px; right: 10px; z-index: 1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #bar button, #bar select { font: inherit; border: 1px solid #ccc; background: #fff; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+  #bar button.a { background: #0d47a1; color: #fff; border-color: #0d47a1; }
+  #info { color: #555; flex-basis: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>Volume away from the VWAP</b>
+  <select id="day" title="the month's finished days together, or one day"></select>
+  <span>step</span>
+  <button data-s="0.1">0.1</button><button data-s="0.25" class="a">0.25</button><button data-s="0.5">0.5</button><span>vol</span>
+  <span id="info"></span>
+</div>
+<canvas id="c"></canvas>
+<script src="vwd.js"></script>
+<script>
+const W0 = window.VWD, cv = document.getElementById("c"), g = cv.getContext("2d"), $ = (i) => document.getElementById(i);
+let step = 0.25, pick = "all";
+$("day").innerHTML = `<option value="all">${W0.month}: all ${Object.keys(W0.days).length} days</option>` +
+  Object.keys(W0.days).map((d) => `<option value="${d}">${d} (vol ${W0.days[d].vol})</option>`).join("");
+$("day").onchange = (e) => { pick = e.target.value; draw(); };
+document.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => {
+  step = +b.dataset.s; document.querySelectorAll("[data-s]").forEach((x) => x.className = x === b ? "a" : ""); draw();
+});
+/* fine buckets (0.05 vol, centred) -> rows of `step`, centred on 0: row r holds [r - 1/2, r + 1/2) x step */
+function rows() {
+  const R = new Map(), days = pick === "all" ? Object.values(W0.days) : [W0.days[pick]];
+  let tot = 0, s1 = 0, s2 = 0, up = 0, F = [];
+  for (const D of days) for (const [k, v] of Object.entries(D.h)) {
+    const x = +k * W0.step, r = Math.round(x / step);
+    R.set(r, (R.get(r) || 0) + v); tot += v; s1 += x * v; s2 += x * x * v; if (x > 0) up += v; F.push([Math.abs(x), v]);
+  }
+  F.sort((a, b) => a[0] - b[0]);
+  const q = (p) => { let c = 0; for (const [x, v] of F) if ((c += v) >= p * tot) return x; return 0; },
+    within = (w) => F.reduce((s, [x, v]) => s + (x <= w ? v : 0), 0) / tot;
+  const m = s1 / tot;
+  return { R, tot, m, sd: Math.sqrt(s2 / tot - m * m), up: up / tot, q50: q(0.5), q90: q(0.9), q99: q(0.99), within };
+}
+function draw() {
+  const W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = cv.clientHeight * devicePixelRatio;
+  g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const w = cv.clientWidth, h = cv.clientHeight, top = 76, bot = h - 20, tick = Math.max(1, Math.round(1 / step)), x0 = 90, x1 = w - 150;
+  g.clearRect(0, 0, w, h);
+  const S = rows(), ks = [...S.R.keys()], lo = Math.min(...ks), hi = Math.max(...ks), n = hi - lo + 1,
+    rh = (bot - top) / n, mx = Math.max(...S.R.values());
+  $("info").textContent = `${Math.round(S.tot).toLocaleString()} BTC | within 0.25 vol ${(100 * S.within(0.25)).toFixed(0)}%, 0.5 ${(100 * S.within(0.5)).toFixed(0)}%, ` +
+    `1 ${(100 * S.within(1)).toFixed(0)}%, 2 ${(100 * S.within(2)).toFixed(0)}% | |distance| median ${S.q50.toFixed(2)}, 90% ${S.q90.toFixed(2)}, 99% ${S.q99.toFixed(2)} vol | ` +
+    `mean ${S.m >= 0 ? "+" : ""}${S.m.toFixed(2)}, sd ${S.sd.toFixed(2)} vol | over the VWAP ${(100 * S.up).toFixed(0)}%`;
+  /* within |r| steps, both sides */
+  const C = new Map();
+  for (let a = 0, c = 0; a <= Math.max(hi, -lo); a++) C.set(a, (c += (S.R.get(a) || 0) + (a ? S.R.get(-a) || 0 : 0)) / S.tot);
+  g.textBaseline = "middle";
+  for (let r = hi; r >= lo; r--) {
+    const v = S.R.get(r) || 0, y = top + (hi - r) * rh, bw = (x1 - x0) * v / mx;
+    g.fillStyle = r === 0 ? "#0d47a1" : r > 0 ? "rgba(46,125,50,.55)" : "rgba(198,40,40,.55)";
+    g.fillRect(x0, y + 0.5, bw, Math.max(1, rh - 1));
+    if (rh >= 11 || r % tick === 0) {  /* thin rows: a label each vol */
+      g.fillStyle = "#333"; g.textAlign = "right";
+      g.fillText(`${r > 0 ? "+" : ""}${(r * step).toFixed(2)}`, x0 - 8, y + rh / 2);
+      g.textAlign = "left"; g.fillStyle = "#555";
+      if (v) g.fillText(`${(100 * v / S.tot).toFixed(1)}%  (within ${(100 * C.get(Math.abs(r))).toFixed(0)}%)`, x0 + bw + 6, y + rh / 2);
+    }
+  }
+  g.strokeStyle = "#0d47a1"; g.setLineDash([4, 3]); g.beginPath();
+  const yc = top + (hi + 0.5) * rh; g.moveTo(x0 - 4, yc); g.lineTo(x1 + 140, yc); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "#0d47a1"; g.textAlign = "left"; g.fillText("VWAP", 8, yc);
+  g.fillStyle = "#777"; g.fillText("vol from the VWAP (+ over it); bar: share of the volume; within: both sides up to that distance", 8, top - 14);
+}
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>
