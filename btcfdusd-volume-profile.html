@@ -589,7 +589,7 @@
               ><button
                 id="vxTog"
                 class="a"
-                title="VX: VWAP extremes. A closed 5m candle whose close is further from the day's VWAP (VW) than 90% of the closes at that hour (in the day's vol, by hour, 2024-25: 0.6 vol at 00h, 2.1 at 09h, 4.2 at 23h UTC), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over the VWAP) or under it (close under). Fixed at the close, never changed after. From that point, with D = its distance to the VWAP then (dashed orange line, frozen), what BTC did in the 4 hours after the same points from 2024 to 2026, by 3 h block of the day: green box = the farthest move on past the point's close, blue box = the biggest move back toward the VWAP, counted from the extreme made since the point (a new extreme starts a new blue box from there, the one before stops at that candle), each from the 25% to the 75% point in price (% of D) and in time (minutes after the point for the green, after the extreme for the blue), the ring at the two medians. Closed candles only. Once the 4 hours are over the filled dots are the real ones"
+                title="VX: VWAP extremes. A closed 5m candle whose close is further from the day's VWAP (VW) than 90% of the closes at that hour (in the day's vol, by hour, 2024-25: 0.6 vol at 00h, 2.1 at 09h, 4.2 at 23h UTC), the first of its cluster only (none on that side in the hour before): an orange triangle over the candle (close over the VWAP) or under it (close under). Fixed at the close, never changed after"
               >
                 VX
               </button
@@ -3310,20 +3310,6 @@
       /* 09:30 New York of a UTC day (13:30 in summer, 14:30 in winter) */
       const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }),
         nyC = new Map();
-      /* VXT: in the 4 h after a VX point, by 3 h block of the day (2024-26, both sides, 5m candles, in D = the
-         point's distance to the VWAP): the points counted, then the 25 / 50 / 75% points of the biggest move back
-         toward the VWAP from the running extreme (the point candle's own at first) and of its minutes from that
-         extreme's candle, of the farthest move past the point's close and of its minutes after the point */
-      const VXT = [
-        [832, [1.7, 2.58, 4.16], [45, 85, 150], [0.55, 1.24, 2.53], [15, 72, 170]],
-        [274, [0.97, 1.36, 1.93], [50, 100, 155], [0.29, 0.75, 1.41], [15, 85, 190]],
-        [226, [0.83, 1.13, 1.67], [50, 98, 159], [0.23, 0.58, 1.24], [15, 60, 150]],
-        [195, [0.85, 1.17, 1.73], [45, 85, 150], [0.27, 0.63, 1.1], [25, 135, 210]],
-        [288, [0.81, 1.2, 1.94], [35, 70, 135], [0.33, 0.75, 1.25], [30, 95, 180]],
-        [187, [0.62, 0.83, 1.09], [40, 80, 140], [0.18, 0.42, 0.85], [20, 75, 150]],
-        [119, [0.51, 0.67, 0.94], [55, 90, 138], [0.09, 0.34, 0.7], [10, 70, 145]],
-        [110, [0.55, 0.75, 0.96], [66, 112, 180], [0.12, 0.38, 0.67], [10, 45, 119]],
-      ];
       /* VX: 90% of |5m close - the day's VWAP| / the day's vol, by UTC hour (2024-25) */
       const VXQ = [0.59, 0.96, 1.17, 1.33, 1.46, 1.55, 1.67, 1.84, 2.01, 2.1, 2.13, 2.23, 2.3, 2.48, 2.95, 3.34, 3.62, 3.85, 3.89, 4.16, 4.28, 4.07, 4.11, 4.22];
       function nyOpen(d) {
@@ -7692,7 +7678,7 @@
                  of a cluster (none on that side in the hour before) */
               if (showVX && vf > 0 && Math.abs(c.c - m) >= VXQ[Math.floor((c.t - d) / 3600000)] * vf) {
                 const s = c.c > m ? 1 : -1;
-                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ i, s, t: e, E: c.c, W: m, x: s > 0 ? c.h : c.l, T: VXT[Math.floor((c.t - d) / 108e5)], y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
+                if (!(c.t - lf[s] <= 3600000) && e < d + DAY) fl.push({ s, t: e, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 });
                 lf[s] = c.t;
               }
             }
@@ -7703,61 +7689,6 @@
               g.beginPath();
               g.moveTo(x, p.y - 6 * p.s); g.lineTo(x - 4, p.y); g.lineTo(x + 4, p.y);
               g.fill();
-            }
-            g.restore();
-            /* VX boxes: in the 4 h after a point, where its farthest move on usually ends (green,
-               from its close) and its biggest move back toward the VWAP (blue, from the extreme
-               made since: a new extreme starts a new box, the one before stops at that candle);
-               VXT. Closed candles only; the real ones once the 4 h are over */
-            g.save();
-            g.beginPath();
-            g.rect(x0, top, px0 - x0, bot - top);
-            g.clip();
-            g.font = "bold 11px ui-monospace,Menlo,monospace";
-            g.textBaseline = "middle";
-            for (const p of fl) {
-              const D = Math.abs(p.E - p.W), z = p.t + 144e5, xc = xO(p.t), xe = xO(z), txt = xe - xc > 90,
-                say = (t, x, y, col) => {
-                  if (!txt) return;
-                  g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,.9)"; g.strokeText(t, x, y);
-                  g.fillStyle = col; g.fillText(t, x, y);
-                },
-                /* from the price y0 at t0: q in D toward k, m minutes; cut = where the box stops */
-                box = (t0, y0, q, m, k, rgb, pre, cut) => {
-                  const P = (v) => Y(y0 + k * v * D), at = (v) => xO(Math.min(z, t0 + v * 6e4)), a = at(m[0]), b = Math.min(at(m[2]), cut ? xO(cut) : 1e9),
-                    y1 = Math.min(P(q[0]), P(q[2])), y2 = Math.max(P(q[0]), P(q[2])), x = at(m[1]), y = P(q[1]);
-                  if (b <= a) return;
-                  g.fillStyle = "rgba(" + rgb + ",.13)"; g.fillRect(a, y1, b - a, y2 - y1);
-                  g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(a, y1, b - a, y2 - y1); g.setLineDash([]);
-                  if (cut) return;
-                  g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 6, 0, 6.2832); g.stroke();
-                  g.textAlign = "left";
-                  say(pre + Math.round(q[1] * 100) + "% " + m[1] + "m", x + 10, y, "rgb(" + rgb + ")");
-                },
-                real = (t, y, k, rgb, txt2) => {
-                  const x = xO(t - 150000);
-                  g.fillStyle = "rgb(" + rgb + ")"; g.strokeStyle = "#fff"; g.lineWidth = 1.5;
-                  g.beginPath(); g.arc(x, Y(y), 5.5, 0, 6.2832); g.fill(); g.stroke();
-                  g.textAlign = x > xe - 110 ? "right" : "left";
-                  say(txt2, x + (x > xe - 110 ? -9 : 9), Y(y) - k * 9, "rgb(" + rgb + ")");
-                };
-              g.strokeStyle = "#ef6c00"; g.lineWidth = 1; g.setLineDash([5, 4]);
-              g.beginPath(); g.moveTo(xc, Y(p.W)); g.lineTo(xe, Y(p.W)); g.stroke(); g.setLineDash([]);
-              /* ex: [its candle's close, the extreme] since the point; b1: the biggest move back
-                 [end, price, size, minutes from its extreme], b2: the farthest move on [end, price] */
-              const ex = [[p.t, p.x]];
-              let run = p.x, tr = p.t, b1 = null, b2 = null, j = p.i + 1;
-              for (; j < k5.length && k5[j].t < z && k5[j].t + 300000 <= now; j++) {
-                const c = k5[j], e = c.t + 300000, back = p.s > 0 ? c.l : c.h, on = p.s > 0 ? c.h : c.l, sz = -p.s * (back - run);
-                if (sz > (b1 ? b1[2] : 0)) b1 = [e, back, sz, (e - tr) / 6e4];
-                if (!b2 || p.s * (on - b2[1]) > 0) b2 = [e, on];
-                if (p.s * (on - run) > 0) { run = on; tr = e; ex.push([e, on]); }
-              }
-              box(p.t, p.E, p.T[3], p.T[4], p.s, "46,125,50", "on ", 0);
-              ex.forEach((q, n) => box(q[0], q[1], p.T[1], p.T[2], -p.s, "30,136,229", "back ", n + 1 < ex.length ? ex[n + 1][0] : 0));
-              if (now < z) continue;
-              if (b1) real(b1[0], b1[1], -p.s, "30,136,229", "real back " + Math.round(100 * b1[2] / D) + "% " + b1[3] + "m");
-              if (b2 && p.s * (b2[1] - p.E) > 0) real(b2[0], b2[1], p.s, "46,125,50", "real on " + Math.round(100 * p.s * (b2[1] - p.E) / D) + "% " + (b2[0] - p.t) / 6e4 + "m");
             }
             g.restore();
           }
