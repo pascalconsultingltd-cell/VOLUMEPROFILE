@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Where the price traded around the day's running VWAP (BTCUSDT in FDUSD, from 00:00 UTC), in buckets of the day's vol / N: a profile.
      Each 1m candle adds 1 to every bucket its low-high range touches; buckets centred on the VWAP (the centre one: within half a
-     bucket of it). Data: vwd.js (vwd.py, 1m candles against the VWAP of the 5m bars closed before them). -->
+     bucket of it). abs: both sides together; from x vol: only the rows that far or further, bars rescaled. Data: vwd.js (vwd.py, 1m candles against the VWAP of the 5m bars closed before them). -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -21,13 +21,15 @@
   <select id="per" title="all days, a year or a month"></select>
   <select id="day" title="the period's days together, or one day of a month"></select>
   <span>bucket vol /</span><span id="ns"></span>
+  <button id="abs" title="both sides together: the distance from the VWAP without its sign">abs</button>
+  <span>from</span><select id="xv" title="only the rows this far from the VWAP or further (bars rescaled to them)"></select><span>vol</span>
   <span id="info"></span>
 </div>
 <canvas id="c"></canvas>
 <script src="vwd.js"></script>
 <script>
 const W0 = window.VWD, cv = document.getElementById("c"), g = cv.getContext("2d"), $ = (i) => document.getElementById(i);
-let N = 4, per = "", pick = "all";
+let N = 4, per = "", pick = "all", AB = false, XV = 0;
 const DS = Object.keys(W0.days).sort(), uniq = (a) => [...new Set(a)], cnt = (p) => DS.filter((d) => d.startsWith(p)).length;
 /* periods: every day, each year, each month (newest first); a month lists its days */
 $("per").innerHTML = [["", `all ${DS.length} days`], ...uniq(DS.map((d) => d.slice(0, 4))).reverse().map((y) => [y, `${y} (${cnt(y)} days)`]),
@@ -40,6 +42,9 @@ function days() {
 $("per").onchange = (e) => { per = e.target.value; days(); draw(); };
 $("day").onchange = (e) => { pick = e.target.value; draw(); };
 days();
+$("xv").innerHTML = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5].map((x) => `<option value="${x}">${x}</option>`).join("");
+$("xv").onchange = (e) => { XV = +e.target.value; draw(); };
+$("abs").onclick = () => { AB = !AB; $("abs").className = AB ? "a" : ""; draw(); };
 $("ns").innerHTML = W0.ns.map((n) => `<button data-n="${n}" class="${n === N ? "a" : ""}">${n}</button>`).join(" ");
 document.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => {
   N = +b.dataset.n; document.querySelectorAll("[data-n]").forEach((x) => x.className = x === b ? "a" : ""); draw();
@@ -53,10 +58,15 @@ function rows() {
     within = (w) => F.reduce((s, [k, v]) => s + (Math.abs(k) / N <= w + 1e-9 ? v : 0), 0) / tot;
   let s1 = 0, s2 = 0, up = 0;
   for (const [k, v] of F) { const x = k / N; s1 += x * v; s2 += x * x * v; if (k > 0) up += v; }
-  const L = Math.max(1, Math.round(q(0.995) * N)), R = new Map();
-  for (const [k, v] of F) { const r = Math.max(-L, Math.min(L, k)); R.set(r, (R.get(r) || 0) + v); }
+  /* abs: both sides in one; from XV vol: nearer rows left out, the end rows then at the outer 0.05% */
+  const L = Math.max(1, Math.round(q(XV ? 0.9995 : 0.995) * N), Math.round(XV * N) + 1), R = new Map();
+  let part = 0;
+  for (const [k, v] of F) {
+    if (Math.abs(k) < XV * N - 1e-9) continue;
+    const r = Math.max(-L, Math.min(L, AB ? Math.abs(k) : k)); R.set(r, (R.get(r) || 0) + v); part += v;
+  }
   const m = s1 / tot;
-  return { R, L, tot, m, sd: Math.sqrt(s2 / tot - m * m), up: up / tot, c0: (T.get(0) || 0) / tot, q50: q(0.5), q90: q(0.9), q99: q(0.99), within };
+  return { R, L, part, tot, m, sd: Math.sqrt(s2 / tot - m * m), up: up / tot, c0: (T.get(0) || 0) / tot, q50: q(0.5), q90: q(0.9), q99: q(0.99), within };
 }
 function draw() {
   const W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = cv.clientHeight * devicePixelRatio;
@@ -64,29 +74,28 @@ function draw() {
   const S = rows(), f = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
   $("info").textContent = `${S.tot.toLocaleString()} touches | centre bucket ${(100 * S.c0).toFixed(1)}% | within 1 vol ${(100 * S.within(1)).toFixed(0)}%, ` +
     `2 vol ${(100 * S.within(2)).toFixed(0)}% | |distance| median ${S.q50.toFixed(2)}, 90% ${S.q90.toFixed(2)}, 99% ${S.q99.toFixed(2)} vol | ` +
-    `mean ${f(S.m)}, sd ${S.sd.toFixed(2)} vol | over the VWAP ${(100 * S.up).toFixed(0)}%`;
+    `mean ${f(S.m)}, sd ${S.sd.toFixed(2)} vol | over the VWAP ${(100 * S.up).toFixed(0)}%` +
+    (XV ? ` | ${XV} vol or further: ${(100 * S.part / S.tot).toFixed(1)}% of the touches` : "");
   /* the chart under the header, its stats line in (it wraps on a narrow screen) */
   const w = cv.clientWidth, h = cv.clientHeight, top = $("bar").offsetTop + $("bar").offsetHeight + 28, bot = h - 20, x0 = 90, x1 = w - 150;
   g.clearRect(0, 0, w, h);
   const ks = [...S.R.keys()], lo = Math.min(...ks), hi = Math.max(...ks), rh = (bot - top) / (hi - lo + 1), mx = Math.max(...S.R.values());
-  /* within |r| buckets, both sides */
-  const C = new Map();
-  for (let a = 0, c = 0; a <= Math.max(hi, -lo); a++) C.set(a, (c += (S.R.get(a) || 0) + (a ? S.R.get(-a) || 0 : 0)) / S.tot);
   g.textBaseline = "middle";
   for (let r = hi; r >= lo; r--) {
     const v = S.R.get(r) || 0, y = top + (hi - r) * rh, bw = (x1 - x0) * v / mx;
-    g.fillStyle = r === 0 ? "#0d47a1" : r > 0 ? "rgba(46,125,50,.55)" : "rgba(198,40,40,.55)";
+    if (!v && XV && Math.abs(r) < XV * N - 1e-9) continue;
+    g.fillStyle = r === 0 ? "#0d47a1" : AB ? "rgba(239,108,0,.6)" : r > 0 ? "rgba(46,125,50,.55)" : "rgba(198,40,40,.55)";
     g.fillRect(x0, y + 0.5, bw, Math.max(1, rh - 1));
     if (rh >= 11 || r % N === 0 || Math.abs(r) === S.L) {  /* thin rows: a label each vol */
       g.fillStyle = "#333"; g.textAlign = "right";
-      g.fillText(`${Math.abs(r) === S.L ? (r > 0 ? "from " : "to ") : ""}${f(r / N)}`, x0 - 8, y + rh / 2);
+      g.fillText(`${Math.abs(r) === S.L ? (r > 0 ? "from " : "to ") : ""}${AB ? (r / N).toFixed(2) : f(r / N)}`, x0 - 8, y + rh / 2);
       g.textAlign = "left"; g.fillStyle = "#555";
-      if (v) g.fillText(`${(100 * v / S.tot).toFixed(1)}%  (within ${(100 * C.get(Math.abs(r))).toFixed(0)}%)`, x0 + bw + 6, y + rh / 2);
+      if (v) g.fillText(`${(100 * v / S.tot).toFixed(v < 0.01 * S.tot ? 2 : 1)}%` + (XV ? `  (${(100 * v / S.part).toFixed(1)}% of these)` : `  (within ${(100 * S.within(Math.abs(r) / N)).toFixed(0)}%)`), x0 + bw + 6, y + rh / 2);
     }
   }
   const yc = top + (hi + 0.5) * rh;
-  g.fillStyle = "#0d47a1"; g.textAlign = "left"; g.fillText("VWAP", 8, yc);
-  g.fillStyle = "#777"; g.fillText(`buckets of vol / ${N} from the VWAP (+ over it), centred; bar: share of the 1m candle touches; within: both sides up to that bucket`, 8, top - 14);
+  g.fillStyle = "#0d47a1"; g.textAlign = "left"; if (lo <= 0 && !XV) g.fillText("VWAP", 8, yc);
+  g.fillStyle = "#777"; g.fillText(`buckets of vol / ${N} from the VWAP (+ over it), centred; bar: share of the 1m candle touches; within: both sides up to that bucket${AB ? "; abs: both sides together" : ""}`, 8, top - 14);
 }
 addEventListener("resize", draw);
 draw();
