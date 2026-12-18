@@ -594,6 +594,13 @@
                 V2
               </button
               ><button
+                id="czTog"
+                class="a"
+                title="CZ: coils, fast but going nowhere (BTCUSDT 1s closes): at a minute's end, the last 10 minutes' path (the sum of the 1s moves) in the top 10% of its UTC hour (in the day's vol) and their net move under 4% of it; one per 30 min. A teal box over those 10 minutes, from their low to their high (to FDUSD by the 5m candle). The direction out of them was a coin over 2024-26 (box break, taker flow, last minute: 48-53%), but a 1 vol move followed 97% of them. Fixed at the minute, never changed after"
+              >
+                CZ
+              </button
+              ><button
                 id="vxTog"
                 class="a"
                 title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster (none on that side in the hour before), then each close of the cluster further from V2 than its last point (a smaller %): an orange triangle over the candle (close over V2) or under it (close under), with the share of the 1m touches (2024-26) as far from V2 or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
@@ -2829,6 +2836,33 @@
       }
       /* VX: today's orange triangles (the drawing's rule: a closed 5m close VXQ vols or more
          from V2, first of its cluster), on the last two closed candles */
+      /* CZ: a day's coils from its BTCUSDT 1s rows (usdtK), the study's rule (data/study/cz.py): at each minute's end
+         T, path = the sum of |1s close moves| over the 10 minutes before, net = |the move over them|; a coil when
+         path >= CZP[hour] x the day's vol and net <= 4% of path, 30 min after the last; finished days kept */
+      const CZP = [5.99, 6.05, 5.6, 4.51, 3.89, 3.75, 3.62, 4.02, 4.76, 4.37, 3.93, 4.08, 5.93, 9.41, 12.56, 12.27, 9.62, 8.11, 7.8, 7.22, 6.84, 5.74, 5.23, 4.9], czMemo = new Map();
+      function czDay(dS) {
+        const d = usdtK.get(dS), vf = volOfDay(dS);
+        if (!d || !d.k.length) { loadUsdt(dS); return []; }
+        if (!(vf > 0)) return [];
+        const a = d.k, m = czMemo.get(dS);
+        if (m && (m.end || m.n === a.length)) return m.v;
+        const P = new Float64Array(a.length), out = [];
+        for (let i = 1; i < a.length; i++) P[i] = P[i - 1] + Math.abs(a[i][3] - a[i - 1][3]);
+        let i0 = 0, i1 = 0, last = -Infinity;
+        for (let T = dS + 6e5; T <= Math.min(dS + 864e5 - 6e4, a[a.length - 1][0] + 1000); T += 6e4) {
+          while (i1 < a.length && a[i1][0] < T) i1++;
+          while (i0 < a.length && a[i0][0] < T - 6e5) i0++;
+          const e = i1 - 1;
+          if (e - i0 < 60 || T - last < 18e5) continue;
+          const path = P[e] - P[i0], net = Math.abs(a[e][3] - a[i0][3]);
+          if (path < CZP[Math.floor((T - dS) / 36e5)] * vf || net > 0.04 * path) continue;
+          let hi = -Infinity, lo = Infinity;
+          for (let k = i0; k <= e; k++) hi = Math.max(hi, a[k][3]), lo = Math.min(lo, a[k][3]);
+          out.push({ t: T, hi, lo }); last = T;
+        }
+        czMemo.set(dS, { v: out, n: a.length, end: d.end });
+        return out;
+      }
       function vxEv() {
         const now = Date.now(), d = dayOf(now), vf = volOfDay(d), ev = [], lf = {}, bz = {};
         let i = 0, j = k5.length, pv = 0, vv = 0, yv = null;
@@ -3259,6 +3293,8 @@
         showVW = true,
         /* V2: the day's VWAP blended with yesterday's final one */
         showV2 = true,
+        /* CZ: coils (fast and choppy 10 minutes) */
+        showCZ = true,
         /* VX: closes in the outer 10% of the distance from the VWAP */
         showVX = true,
         /* JP: Lee-Mykland jumps on BTCUSDT 1m */
@@ -3364,6 +3400,11 @@
       function setShowV2(v) {
         showV2 = !!v;
         $("v2Tog").className = showV2 ? "a" : "";
+        schedule();
+      }
+      function setShowCZ(v) {
+        showCZ = !!v;
+        $("czTog").className = showCZ ? "a" : "";
         schedule();
       }
       function setShowVX(v) {
@@ -7758,6 +7799,30 @@
             }
             g.restore();
           }
+          /* CZ: the coils of the days shown, a teal box each */
+          if (showCZ && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })();
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
+            g.clip();
+            g.strokeStyle = "#00897b"; g.fillStyle = "rgba(0,137,123,.12)"; g.lineWidth = 1.5;
+            for (let dS = dayOf(gA.c.t); dS < end; dS = nextDay(dS))
+              for (const q of czDay(dS)) {
+                if (q.t < gA.c.t || q.t - 6e5 > end) continue;
+                /* to FDUSD by the 5m candle the coil ends in */
+                let i = 0, j = k5.length;
+                while (i < j) { const h = (i + j) >> 1; if (k5[h].t < q.t - 3e5) i = h + 1; else j = h; }
+                const c = k5[i] && k5[i].t <= q.t - 1 ? k5[i] : k5[i - 1], u = c && uk5.get(c.t);
+                if (!u) continue;
+                const r = c.c / u[3], xa = xO(q.t - 6e5), xb = xO(q.t), ya = Y(q.hi * r), yb = Y(q.lo * r);
+                g.fillRect(xa, ya, xb - xa, yb - ya); g.strokeRect(xa, ya, xb - xa, yb - ya);
+              }
+            g.restore();
+          }
           /* JP: each jump a magenta bar at its minute, from the close
              before to the close after (BTCUSDT, to FDUSD by its 5m candle) */
           if (showJP && cfg.main && !side && geo.length > 1 && k5.length) {
@@ -11270,7 +11335,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 86;
+      const DEFAULTS_VER = 87;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11308,6 +11373,7 @@
           showZB,
           showVW,
           showV2,
+          showCZ,
           showVX,
           showJP,
           showDR,
@@ -11464,6 +11530,8 @@
           setShowVW(st.showVW);
         if (st.dv >= 86 && typeof st.showV2 === "boolean")
           setShowV2(st.showV2);
+        if (st.dv >= 87 && typeof st.showCZ === "boolean")
+          setShowCZ(st.showCZ);
         if (st.dv >= 85 && typeof st.showVX === "boolean")
           setShowVX(st.showVX);
         if (st.dv >= 81 && typeof st.showJP === "boolean")
@@ -11782,6 +11850,7 @@
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
       $("v2Tog").onclick = () => setShowV2(!showV2);
+      $("czTog").onclick = () => setShowCZ(!showCZ);
       $("vxTog").onclick = () => setShowVX(!showVX);
       $("jpTog").onclick = () => (setShowJP(!showJP), jpTick());
       $("drTog").onclick = () => setShowDR(!showDR);
