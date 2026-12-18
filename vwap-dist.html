@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Where the price traded around the day's running VWAP (BTCUSDT in FDUSD, from 00:00 UTC), in buckets of the day's vol / N: a profile.
      Each 1m candle adds 1 to every bucket its low-high range touches; buckets centred on the VWAP (the centre one: within half a
-     bucket of it). abs: both sides together; beyond: each row counts itself and everything further out; from x vol: only the rows that far or further, bars rescaled. The hour picker: one 3-hour block of the day (UTC). Data: vwd.js (vwd.py, 1m candles against the VWAP of the 5m bars closed before them). -->
+     bucket of it). abs: both sides together; beyond: each row counts itself and everything further out; from x vol: only the rows that far or further, bars rescaled. The hour picker: one 3-hour block of the day (UTC). V2: against the chart's V2 line (yesterday's final VWAP blended into the day's, all of it at 00:00, none from 12:00 UTC) in place of the VWAP. Data: vwd.js (vwd.py, 1m candles against the VWAP of the 5m bars closed before them). -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -17,7 +17,8 @@
 </head>
 <body>
 <div id="bar">
-  <b>Price around the VWAP</b>
+  <b id="ttl">Price around V2</b>
+  <button id="v2" class="a" title="on: distances from V2, yesterday's final VWAP blended into the day's (weight 1 at 00:00 UTC falling to 0 at 12:00), so the morning has a reference too; off: from the day's own VWAP">V2</button>
   <select id="per" title="all days, a year or a month"></select>
   <select id="day" title="the period's days together, or one day of a month"></select>
   <select id="hr" title="the whole day, or one 3-hour block of it (UTC), as the VWAP schedule's blocks"></select>
@@ -28,10 +29,10 @@
   <span id="info"></span>
 </div>
 <canvas id="c"></canvas>
-<script src="vwd.js?v=2"></script>
+<script src="vwd.js?v=3"></script>
 <script>
 const W0 = window.VWD, cv = document.getElementById("c"), g = cv.getContext("2d"), $ = (i) => document.getElementById(i);
-let N = 4, per = "", pick = "all", AB = false, XV = 0, HR = -1, BY = false;
+let N = 4, per = "", pick = "all", AB = false, XV = 0, HR = -1, BY = false, V2 = true;
 const DS = Object.keys(W0.days).sort(), uniq = (a) => [...new Set(a)], cnt = (p) => DS.filter((d) => d.startsWith(p)).length;
 /* periods: every day, each year, each month (newest first); a month lists its days */
 $("per").innerHTML = [["", `all ${DS.length} days`], ...uniq(DS.map((d) => d.slice(0, 4))).reverse().map((y) => [y, `${y} (${cnt(y)} days)`]),
@@ -49,6 +50,7 @@ $("hr").innerHTML = `<option value="-1">all hours</option>` + [0, 1, 2, 3, 4, 5,
 $("hr").onchange = (e) => { HR = +e.target.value; draw(); };
 $("xv").innerHTML = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5].map((x) => `<option value="${x}">${x}</option>`).join("");
 $("xv").onchange = (e) => { XV = +e.target.value; draw(); };
+$("v2").onclick = () => { V2 = !V2; $("v2").className = V2 ? "a" : ""; $("ttl").textContent = "Price around " + (V2 ? "V2" : "the VWAP"); draw(); };
 $("by").onclick = () => { BY = !BY; $("by").className = BY ? "a" : ""; draw(); };
 $("abs").onclick = () => { AB = !AB; $("abs").className = AB ? "a" : ""; draw(); };
 $("ns").innerHTML = W0.ns.map((n) => `<button data-n="${n}" class="${n === N ? "a" : ""}">${n}</button>`).join(" ");
@@ -59,7 +61,7 @@ document.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => {
 function rows() {
   const T = new Map(), days = pick === "all" ? DS.filter((d) => d.startsWith(per)).map((d) => W0.days[d]) : [W0.days[pick]];
   /* D.b[N]: 8 blocks of 3 h, each [its first bucket, counts...] */
-  for (const D of days) (D.b[N] || []).forEach((a, B) => {
+  for (const D of days) ((V2 ? D.b2 : D.b)[N] || []).forEach((a, B) => {
     if (HR < 0 || HR === B) for (let i = 1; i < a.length; i++) if (a[i]) T.set(a[0] + i - 1, (T.get(a[0] + i - 1) || 0) + a[i]);
   });
   const F = [...T.entries()].sort((a, b) => Math.abs(a[0]) - Math.abs(b[0])), tot = F.reduce((s, [, v]) => s + v, 0);
@@ -89,7 +91,7 @@ function draw() {
   const S = rows(), f = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
   $("info").textContent = `${S.tot.toLocaleString()} touches | centre bucket ${(100 * S.c0).toFixed(1)}% | within 1 vol ${(100 * S.within(1)).toFixed(0)}%, ` +
     `2 vol ${(100 * S.within(2)).toFixed(0)}% | |distance| median ${S.q50.toFixed(2)}, 90% ${S.q90.toFixed(2)}, 99% ${S.q99.toFixed(2)} vol | ` +
-    `mean ${f(S.m)}, sd ${S.sd.toFixed(2)} vol | over the VWAP ${(100 * S.up).toFixed(0)}%` +
+    `mean ${f(S.m)}, sd ${S.sd.toFixed(2)} vol | over ${V2 ? "V2" : "the VWAP"} ${(100 * S.up).toFixed(0)}%` +
     (XV ? ` | ${XV} vol or further: ${(100 * S.part / S.tot).toFixed(1)}% of the touches` : "");
   /* the chart under the header, its stats line in (it wraps on a narrow screen) */
   const w = cv.clientWidth, h = cv.clientHeight, top = $("bar").offsetTop + $("bar").offsetHeight + 28, bot = h - 20, x0 = 90, x1 = w - 150;
@@ -109,8 +111,8 @@ function draw() {
     }
   }
   const yc = top + (hi + 0.5) * rh;
-  g.fillStyle = "#0d47a1"; g.textAlign = "left"; if (lo <= 0 && !XV) g.fillText("VWAP", 8, yc);
-  g.fillStyle = "#777"; g.fillText(`buckets of vol / ${N} from the VWAP (+ over it), centred; bar: share of the 1m candle touches; within: both sides up to that bucket${AB ? "; abs: both sides together" : ""}${BY ? "; beyond: each bar = that distance or further" + (AB ? "" : ", each side apart") : ""}`, 8, top - 14);
+  g.fillStyle = "#0d47a1"; g.textAlign = "left"; if (lo <= 0 && !XV) g.fillText(V2 ? "V2" : "VWAP", 8, yc);
+  g.fillStyle = "#777"; g.fillText(`buckets of vol / ${N} from ${V2 ? "V2" : "the VWAP"} (+ over it), centred; bar: share of the 1m candle touches; within: both sides up to that bucket${AB ? "; abs: both sides together" : ""}${BY ? "; beyond: each bar = that distance or further" + (AB ? "" : ", each side apart") : ""}`, 8, top - 14);
 }
 addEventListener("resize", draw);
 draw();
