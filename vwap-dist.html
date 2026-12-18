@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Where the price traded around the day's running VWAP (BTCUSDT in FDUSD, from 00:00 UTC), in buckets of the day's vol / N: a profile.
      Each 1m candle adds 1 to every bucket its low-high range touches; buckets centred on the VWAP (the centre one: within half a
-     bucket of it). abs: both sides together; from x vol: only the rows that far or further, bars rescaled. The hour picker: one 3-hour block of the day (UTC). Data: vwd.js (vwd.py, 1m candles against the VWAP of the 5m bars closed before them). -->
+     bucket of it). abs: both sides together; beyond: each row counts itself and everything further out; from x vol: only the rows that far or further, bars rescaled. The hour picker: one 3-hour block of the day (UTC). Data: vwd.js (vwd.py, 1m candles against the VWAP of the 5m bars closed before them). -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -23,6 +23,7 @@
   <select id="hr" title="the whole day, or one 3-hour block of it (UTC), as the VWAP schedule's blocks"></select>
   <span>bucket vol /</span><span id="ns"></span>
   <button id="abs" title="both sides together: the distance from the VWAP without its sign">abs</button>
+  <button id="by" title="each row: the share of all the touches at that distance from the VWAP or further (both sides together); with abs off, over the VWAP and under it apart">beyond</button>
   <span>from</span><select id="xv" title="only the rows this far from the VWAP or further (bars rescaled to them)"></select><span>vol</span>
   <span id="info"></span>
 </div>
@@ -30,7 +31,7 @@
 <script src="vwd.js?v=2"></script>
 <script>
 const W0 = window.VWD, cv = document.getElementById("c"), g = cv.getContext("2d"), $ = (i) => document.getElementById(i);
-let N = 4, per = "", pick = "all", AB = false, XV = 0, HR = -1;
+let N = 4, per = "", pick = "all", AB = false, XV = 0, HR = -1, BY = false;
 const DS = Object.keys(W0.days).sort(), uniq = (a) => [...new Set(a)], cnt = (p) => DS.filter((d) => d.startsWith(p)).length;
 /* periods: every day, each year, each month (newest first); a month lists its days */
 $("per").innerHTML = [["", `all ${DS.length} days`], ...uniq(DS.map((d) => d.slice(0, 4))).reverse().map((y) => [y, `${y} (${cnt(y)} days)`]),
@@ -48,6 +49,7 @@ $("hr").innerHTML = `<option value="-1">all hours</option>` + [0, 1, 2, 3, 4, 5,
 $("hr").onchange = (e) => { HR = +e.target.value; draw(); };
 $("xv").innerHTML = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5].map((x) => `<option value="${x}">${x}</option>`).join("");
 $("xv").onchange = (e) => { XV = +e.target.value; draw(); };
+$("by").onclick = () => { BY = !BY; $("by").className = BY ? "a" : ""; draw(); };
 $("abs").onclick = () => { AB = !AB; $("abs").className = AB ? "a" : ""; draw(); };
 $("ns").innerHTML = W0.ns.map((n) => `<button data-n="${n}" class="${n === N ? "a" : ""}">${n}</button>`).join(" ");
 document.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => {
@@ -71,6 +73,12 @@ function rows() {
   for (const [k, v] of F) {
     if (Math.abs(k) < XV * N - 1e-9) continue;
     const r = Math.max(-L, Math.min(L, AB ? Math.abs(k) : k)); R.set(r, (R.get(r) || 0) + v); part += v;
+  }
+  /* beyond: each row = itself and every row further out on its side (the centre row: everything) */
+  if (BY) {
+    const ks = [...R.keys()].sort((a, b) => Math.abs(b) - Math.abs(a)), c = { 1: 0, [-1]: 0 };
+    for (const k of ks) if (k) R.set(k, c[Math.sign(k)] += R.get(k));
+    if (R.has(0)) R.set(0, R.get(0) + c[1] + c[-1]);
   }
   const m = s1 / tot;
   return { R, L, part, tot, m, sd: Math.sqrt(s2 / tot - m * m), up: up / tot, c0: (T.get(0) || 0) / tot, q50: q(0.5), q90: q(0.9), q99: q(0.99), within };
@@ -97,12 +105,12 @@ function draw() {
       g.fillStyle = "#333"; g.textAlign = "right";
       g.fillText(`${Math.abs(r) === S.L ? (r > 0 ? "from " : "to ") : ""}${AB ? (r / N).toFixed(2) : f(r / N)}`, x0 - 8, y + rh / 2);
       g.textAlign = "left"; g.fillStyle = "#555";
-      if (v) g.fillText(`${(100 * v / S.tot).toFixed(v < 0.01 * S.tot ? 2 : 1)}%` + (XV ? `  (${(100 * v / S.part).toFixed(1)}% of these)` : `  (within ${(100 * S.within(Math.abs(r) / N)).toFixed(0)}%)`), x0 + bw + 6, y + rh / 2);
+      if (v) g.fillText(`${(100 * v / S.tot).toFixed(v < 0.01 * S.tot ? 2 : 1)}%` + (BY ? "" : XV ? `  (${(100 * v / S.part).toFixed(1)}% of these)` : `  (within ${(100 * S.within(Math.abs(r) / N)).toFixed(0)}%)`), x0 + bw + 6, y + rh / 2);
     }
   }
   const yc = top + (hi + 0.5) * rh;
   g.fillStyle = "#0d47a1"; g.textAlign = "left"; if (lo <= 0 && !XV) g.fillText("VWAP", 8, yc);
-  g.fillStyle = "#777"; g.fillText(`buckets of vol / ${N} from the VWAP (+ over it), centred; bar: share of the 1m candle touches; within: both sides up to that bucket${AB ? "; abs: both sides together" : ""}`, 8, top - 14);
+  g.fillStyle = "#777"; g.fillText(`buckets of vol / ${N} from the VWAP (+ over it), centred; bar: share of the 1m candle touches; within: both sides up to that bucket${AB ? "; abs: both sides together" : ""}${BY ? "; beyond: each bar = that distance or further" + (AB ? "" : ", each side apart") : ""}`, 8, top - 14);
 }
 addEventListener("resize", draw);
 draw();
