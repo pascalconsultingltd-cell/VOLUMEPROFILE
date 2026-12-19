@@ -610,7 +610,7 @@
               ><button
                 id="jpTog"
                 class="a"
-                title="JP: jumps, the Lee-Mykland test on BTCUSDT 1m returns (each against the bipower vol of the 240 minutes before, 1% level): a magenta bar from the close before the jump to the close after, at its minute, never changed after. Since 2024 from jp.js, today live from 1m candles"
+                title="JP: jumps, the Lee-Mykland test on BTCUSDT 1m returns (each against the bipower vol of the 240 minutes before, 1% level): a yellow bar with a black edge from the close before the jump to the close after, at its minute, never changed after. Since 2024 from jp.js, today live from 1m candles"
               >
                 JP
               </button
@@ -8060,7 +8060,7 @@
             });
             g.restore();
           }
-          /* JP: each jump a magenta bar at its minute, from the close
+          /* JP: each jump a yellow bar (black edge) at its minute, from the close
              before to the close after (BTCUSDT, to FDUSD by its 5m candle) */
           if (showJP && cfg.main && !side && geo.length > 1 && k5.length) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
@@ -8071,8 +8071,6 @@
             g.beginPath();
             g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
             g.clip();
-            g.strokeStyle = g.fillStyle = "#d500f9";
-            g.lineWidth = 3;
             let i = 0, j = all.length;
             while (i < j) { const h = (i + j) >> 1; if (all[h][0] < gA.c.t) i = h + 1; else j = h; }
             for (; i < all.length && all[i][0] <= end; i++) {
@@ -8082,8 +8080,12 @@
               const q = u && k5[lo] && k5[lo].t === t5 ? k5[lo].c / u[3] : 1, x = xO(t - 30000);
               if (x === null) continue;
               const y1 = Y(p1 * q), y2 = Y(p2 * q);
-              g.beginPath(); g.moveTo(x, y1); g.lineTo(x, y2); g.stroke();
-              g.beginPath(); g.moveTo(x - 5, y2 + w * 7); g.lineTo(x + 5, y2 + w * 7); g.lineTo(x, y2 - w * 1); g.closePath(); g.fill();
+              /* the black edge first, the yellow over it */
+              for (const [col, e] of [["#000", 2], ["#ffd600", 0]]) {
+                g.strokeStyle = g.fillStyle = col;
+                g.lineWidth = 3 + e; g.beginPath(); g.moveTo(x, y1); g.lineTo(x, y2); g.stroke();
+                g.lineWidth = e; g.beginPath(); g.moveTo(x - 5, y2 + w * 7); g.lineTo(x + 5, y2 + w * 7); g.lineTo(x, y2 - w * 1); g.closePath(); g.fill(); if (e) g.stroke();
+              }
             }
             g.restore();
           }
