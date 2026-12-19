@@ -624,7 +624,7 @@
               ><button
                 id="jvTog"
                 class="a"
-                title="JV: the live vol, in points, as a pane under the chart. Grey: the day's vol, the base. Magenta: the day's vol lifted at each jump (the JP bars) by its size squared, the lift fading at two speeds (60 min and 48 h), and lifted while price is within 0.5 vol of the time bell's box edge or beyond it (the box: the bell's centre as known at the last half hour's close +- 1.53 day vols); with no jump left and price well inside the box it is the day's vol. Blue: the day's vol x the usual vol of the UTC hours ahead (weekday / weekend, measured on 2024) x a boost from each closed BTCUSDT 5m move against its usual size, fading at 20 min and 12 h; at a usual moment it is the day's vol. Each is the vol expected over the next hour, known at each 5m close, never changed after. Empty over the first day loaded (the slow fade needs it)"
+                title="JV: the live vol, in points, as a pane under the chart. Grey: the day's vol, the base. Magenta: the day's vol lifted at each jump (the JP bars) by its size squared, the lift fading at two speeds (60 min and 48 h), and lifted while price is within 0.5 vol of the time bell's box edge or beyond it (the box: the bell's centre as known at the last half hour's close +- 1.53 day vols), and lifted the further price is from V2; with no jump left and price at V2, well inside the box, it is the day's vol. Blue: the day's vol x the usual vol of the UTC hours ahead (weekday / weekend, measured on 2024) x a boost from each closed BTCUSDT 5m move against its usual size, fading at 20 min and 12 h; at a usual moment it is the day's vol. Each is the vol expected over the next hour, known at each 5m close, never changed after. Empty over the first day loaded (the slow fade needs it)"
               >
                 JV
               </button
@@ -863,7 +863,7 @@
         <div id="tdPane" class="subp" title="TD: taker delta, BTCUSDT perpetual (BTC)"><canvas id="ctd"></canvas></div>
         <div id="toPane" class="subp on" title="TO: share of the open interest moved on taker buys, rolling 24h (%)"><canvas id="cto"></canvas></div>
         <div id="iPane" class="subp" title="I"><canvas id="ci"></canvas></div>
-        <div id="jvPane" class="subp on" title="JV: live vol (points). Grey = the day's vol; magenta = lifted at the jumps and near the bell box edge; blue = from every 5m move and the hour"><canvas id="cjv"></canvas></div>
+        <div id="jvPane" class="subp on" title="JV: live vol (points). Grey = the day's vol; magenta = lifted at the jumps, near the bell box edge and away from V2; blue = from every 5m move and the hour"><canvas id="cjv"></canvas></div>
       </div>
     </main>
     <div id="toast"></div>
@@ -3385,13 +3385,14 @@
          Blue = day vol x sqrt(usual x (w0 + w1 fast + w2 slow)) / JVP.n: usual = JVP.PM (1 min variance by UTC hour,
          weekday / weekend, 2024) over the 60 min ahead; fast / slow = fading means (T 20 / 720 min) of each closed
          BTCUSDT 5m move squared against its usual level; n = its 2024 median, so a usual moment shows the day's vol.
-         Magenta = day vol x sqrt(1 + (j1 fast + j2 slow + j3 near + j4 out) / j0): fading sums (JVP.jT min) of each JP jump's
+         Magenta = day vol x sqrt(1 + (j1 fast + j2 slow + j3 near + j4 out + j5 z + j6 z^2) / j0): fading sums (JVP.jT min) of each JP jump's
          size squared (day vols); near / out = the BTCUSDT close against the live time bell's box (its centre as known at the
-         last half hour's close +- 1.53 day vols): near = 1 at the edge, fading to 0 at 0.5 vol from it; out = 1 beyond it.
+         last half hour's close +- 1.53 day vols): near = 1 at the edge, fading to 0 at 0.5 vol from it; out = 1 beyond it;
+         z = the BTCUSDT close's distance from V2 (built here from the BTCUSDT 5m candles) in day vols.
          jvM: 5m close time -> [blue, day vol, magenta]; nothing over the first day loaded */
       let showJV = true, jvSig = "";
       const jvM = new Map(),
-        JVP = { T: [20, 720], w: [0.09275, 0.46523, 0.49586], n: 0.881, jT: [60, 2880], j: [0.58, 0.847, 0.0568, 0.52, 1.36], PM: [
+        JVP = { T: [20, 720], w: [0.09275, 0.46523, 0.49586], n: 0.881, jT: [60, 2880], j: [0.429, 1.08, 0.0386, 0.334, 0.62, 0.0676, 0.0598], PM: [
           [0.02394, 0.02905, 0.02111, 0.0164, 0.0138, 0.01329, 0.01445, 0.01506, 0.01765, 0.01658, 0.01454, 0.01509, 0.03052, 0.0361, 0.05281, 0.04434, 0.03572, 0.03763, 0.03014, 0.03266, 0.02963, 0.02634, 0.02187, 0.01519],
           [0.01113, 0.01057, 0.007765, 0.00645, 0.006789, 0.005978, 0.004781, 0.006071, 0.005047, 0.005857, 0.005778, 0.005946, 0.007209, 0.008459, 0.01159, 0.009488, 0.009809, 0.01175, 0.008848, 0.01139, 0.02142, 0.01259, 0.01892, 0.01394]] };
       function setShowJV(v) {
@@ -3409,7 +3410,7 @@
         jvM.clear();
         const pm = (t) => { const d = new Date(t), w = d.getUTCDay(); return JVP.PM[w === 0 || w === 6 ? 1 : 0][d.getUTCHours()]; },
           [a1, a2] = JVP.T.map((T) => Math.exp(-5 / T));
-        let e1 = 1, e2 = 1, x1 = 0, x2 = 0, lt = ks[0], j = 0;
+        let e1 = 1, e2 = 1, x1 = 0, x2 = 0, lt = ks[0], j = 0, vd = null, vp = 0, vq = 0, vw = false, yv = null;
         while (j < jp.length && jp[j][0] < ks[0] - 10 * 864e5) j++;
         ks.forEach((t, i) => {
           /* the jumps up to this close, each faded by its age */
@@ -3419,6 +3420,10 @@
             const q = jp[j], s = (q[3] - q[2]) / (volOfDay(dayOf(q[0] - 1)) || volN), a = (te - q[0]) / 6e4;
             x1 += s * s * Math.exp(-a / JVP.jT[0]); x2 += s * s * Math.exp(-a / JVP.jT[1]);
           }
+          /* V2: yesterday's final VWAP (a whole day) blended into the day's running VWAP, weight 1 at 00:00, 0 from 12:00 */
+          const dd = dayOf(t), u = uk5.get(t), uq = uv5.get(t) || 0;
+          if (dd !== vd) { yv = vw && vq > 0 && dd === vd + 864e5 ? vp / vq : null; vd = dd; vp = vq = 0; vw = t === dd; }
+          vp += (u[1] + u[2] + u[3]) / 3 * uq; vq += uq;
           if (!i || t - ks[i - 1] !== 3e5) return;
           const v = volOfDay(dayOf(t)) || volN, d = uk5.get(t)[3] - uk5.get(ks[i - 1])[3], z = (d * d) / (v * v) / (5 * pm(t));
           e1 = e1 * a1 + (1 - a1) * z;
@@ -3428,10 +3433,11 @@
           const tb = timeBells(dayOf(t)), lv = tb && tb.lv.filter((q) => q[0] <= te).pop(),
             bu = lv && te - lv[0] < 18e5 ? Math.abs(uk5.get(t)[3] - lv[1]) / v : null, EG = 1.96 / 1.2816,
             nr = bu === null ? 0 : Math.max(0, 1 - Math.abs(bu - EG) / 0.5), ou = bu !== null && bu > EG ? 1 : 0;
+          const w2 = Math.max(0, 1 - (te - dd) / 432e5), zv = yv === null || !(vq > 0) ? 0 : Math.abs(u[3] - (w2 * yv + (1 - w2) * vp / vq)) / v;
           let b = 0;
           for (let m = 0; m < 12; m++) b += 5 * pm(t + 3e5 + m * 3e5);
           jvM.set(te, [v * Math.sqrt(b * (JVP.w[0] + JVP.w[1] * e1 + JVP.w[2] * e2)) / JVP.n, v,
-            v * Math.sqrt(1 + (JVP.j[1] * x1 + JVP.j[2] * x2 + JVP.j[3] * nr + JVP.j[4] * ou) / JVP.j[0])]);
+            v * Math.sqrt(1 + (JVP.j[1] * x1 + JVP.j[2] * x2 + JVP.j[3] * nr + JVP.j[4] * ou + JVP.j[5] * zv + JVP.j[6] * zv * zv) / JVP.j[0])]);
         });
       }
       function setShowSJ(v) {
