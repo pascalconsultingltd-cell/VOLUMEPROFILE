@@ -636,6 +636,13 @@
                 DR
               </button
               ><button
+                id="orTog"
+                class="a"
+                title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), Monday to Friday, on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: 0.13% against it (stop) and 0.43% with it (target). Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
+              >
+                OR
+              </button
+              ><button
                 id="dtTog"
                 class="a"
                 title="DT: the DR zone trades tested on 2024 - 2026 (drt.js, BTCUSDT prices put in FDUSD), each with stats from the sessions before it only. L = long, weekday stats: buy limit at the pullback depth 70% of sessions reached, stop at the depth 20% reached, target = the extension 70% reached. S1 / S2 = short, stats by weekday and confirmation delay, box colour matching: sell limits at the depths 50% and 30% reached, stop at 20%, half at the extension 70% reached, half at the median. Orders cancelled once 80% of pullbacks were done. Dashed: a limit never filled. Filled: green box entry to target(s), red box entry to stop, from the fill to the exit, with the result per 10 mBTC (stops and 16:00 pay the 0.10% fee)"
@@ -3328,6 +3335,8 @@
         showSJ = true,
         /* DR: the 09:30 New York range and its usual pullback / extension */
         showDR = false,
+        /* OR: the break of the 09:30 - 09:35 New York range */
+        showOR = true,
         /* DT: the DR zone trades from drt.js */
         showDT = false,
         /* BP: each day's biggest bell's POC, until touched */
@@ -3494,6 +3503,69 @@
       function setShowDT(v) {
         showDT = !!v;
         $("dtTog").className = showDT ? "a" : "";
+        schedule();
+      }
+      /* OR: a day's break on BTCUSDT 1s closes, read from Binance when the day is shown and only as far as its exit: hi / lo of the
+         first 5 minutes, sd the side and te / px the second and price of the first close beyond (before 12:00), tx / xp / w its
+         exit (1 target 0.43%, -1 stop 0.13%, 0 the last close before 16:00); n = the next second to read. Finished days are kept */
+      const orM = new Map(), orQ = [], ORK = "or1|";
+      let orBusy = false;
+      function orDay(d) {
+        let o = orM.get(d);
+        if (o) return o;
+        try { o = JSON.parse(localStorage.getItem(ORK + d)); } catch (e) {}
+        if (!o) { o = { n: nyOpen(d), hi: 0, lo: 1e12, sd: 0 }; orQ.push(d); setTimeout(orRun, 0); }
+        orM.set(d, o);
+        return o;
+      }
+      function orSec(o, t0, t, c) {
+        if (t < t0 + 3e5) { o.hi = Math.max(o.hi, c); o.lo = Math.min(o.lo, c); }
+        else if (!o.sd) {
+          if (t >= t0 + 9e6) o.end = true;
+          else if (c > o.hi || c < o.lo) { o.sd = c > o.hi ? 1 : -1; o.te = t + 1000; o.px = c; }
+        } else if (o.sd * c >= o.sd * o.px * (1 + o.sd * 0.0043)) { o.w = 1; o.xp = o.px * (1 + o.sd * 0.0043); }
+        else if (o.sd * c <= o.sd * o.px * (1 - o.sd * 0.0013)) { o.w = -1; o.xp = c; }
+        else if (t >= t0 + 2.34e7 - 1000) { o.w = 0; o.xp = c; }
+        if (o.w !== undefined) { o.tx = t + 1000; o.end = true; }
+        o.n = t + 1000;
+      }
+      async function orRun() {
+        if (orBusy || !showOR) return;
+        orBusy = true;
+        try {
+          while (orQ.length && showOR) {
+            const d = orQ[orQ.length - 1], o = orM.get(d), t0 = nyOpen(d);
+            while (!o.end && o.n < Date.now() - 2000) {
+              let j = null;
+              for (const h of REST) {
+                try {
+                  j = await fj(h + "/api/v3/klines?symbol=BTCUSDT&interval=1s&limit=1000&startTime=" + o.n);
+                  if (Array.isArray(j)) break;
+                } catch (e) {}
+              }
+              if (!Array.isArray(j)) return;
+              for (const a of j) {
+                if (a[6] >= Date.now() - 2000 || o.end) break;
+                orSec(o, t0, a[0], +a[4]);
+              }
+              schedule();
+              if (j.length < 1000) break;
+            }
+            if (o.end) try { localStorage.setItem(ORK + d, JSON.stringify(o)); } catch (e) {}
+            orQ.splice(orQ.indexOf(d), 1);
+          }
+        } finally { orBusy = false; }
+      }
+      /* today's goes on until its exit; a failed read is tried again */
+      function orTick() {
+        if (!showOR) return;
+        const o = orM.get(dayOf(Date.now()));
+        if (o && !o.end && o.n < Date.now() - 2000 && !orQ.includes(dayOf(Date.now()))) orQ.push(dayOf(Date.now()));
+        orRun();
+      }
+      function setShowOR(v) {
+        showOR = !!v;
+        $("orTog").className = showOR ? "a" : "";
         schedule();
       }
       function setShowDR(v) {
@@ -8151,6 +8223,46 @@
             }
             g.restore();
           }
+          /* OR: the opening range's box, the break, its stop / target zones and exit (orDay, BTCUSDT put in FDUSD by the ratio at 09:35) */
+          if (showOR && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv, now = NOW(),
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })();
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            for (let d = dayOf(gA.c.t); d <= end; d += DAY) {
+              const wd = new Date(d).getUTCDay(), t0 = nyOpen(d), t1 = t0 + 3e5;
+              if (!wd || wd > 5 || t1 > now || t0 + 2.34e7 < gA.c.t || t0 > end) continue;
+              let i = 0, j = k5.length;
+              while (i < j) { const h = (i + j) >> 1; if (k5[h].t < t0) i = h + 1; else j = h; }
+              const u = uk5.get(t0);
+              if (!u || !k5[i] || k5[i].t !== t0) continue;
+              const o = orDay(d), q = k5[i].c / u[3], P = (v) => Y(v * q),
+                hl = (p, a, b, col) => { g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(a, P(p)); g.lineTo(b, P(p)); g.stroke(); };
+              if (o.n < t1) continue;
+              const inn = o.sd && o.te <= now, out = inn && o.end && o.tx <= now, xa = xO(t0), xb = Math.max(xO(t1), xa + 2),
+                xe = inn ? xO(o.te) : xO(Math.min(now, o.n, t0 + 9e6));
+              g.fillStyle = "rgba(42,120,214,.25)";
+              g.fillRect(xa, P(o.hi), xb - xa, P(o.lo) - P(o.hi));
+              hl(o.hi, xa, Math.max(xb, xe), "#2a78d6"); hl(o.lo, xa, Math.max(xb, xe), "#2a78d6");
+              if (!inn) continue;
+              const s = o.sd, tp = o.px * (1 + s * 0.0043), sl = o.px * (1 - s * 0.0013), ye = P(o.px),
+                xx = Math.max(xO(out ? o.tx : Math.min(now, t0 + 2.34e7)), xe + 2), xl = Math.max(xx, xO(o.te + 18e5));
+              g.fillStyle = "rgba(8,153,129,.18)"; g.fillRect(xe, Math.min(ye, P(tp)), xx - xe, Math.abs(P(tp) - ye));
+              g.fillStyle = "rgba(242,54,69,.18)"; g.fillRect(xe, Math.min(ye, P(sl)), xx - xe, Math.abs(P(sl) - ye));
+              hl(tp, xe, xl, "#089981"); hl(sl, xe, xl, "#f23645"); hl(o.px, xe, xl, "#37474f");
+              g.strokeStyle = "#fff"; g.lineWidth = 1.5;
+              g.fillStyle = "#1c1c1a";
+              g.beginPath(); g.moveTo(xe, ye + s * 2); g.lineTo(xe - 6, ye + s * 12); g.lineTo(xe + 6, ye + s * 12); g.closePath(); g.stroke(); g.fill();
+              if (!out) continue;
+              g.fillStyle = o.w > 0 ? "#089981" : o.w < 0 ? "#f23645" : "#78909c";
+              g.beginPath(); g.arc(xO(o.tx), P(o.xp), 5, 0, 6.2832); g.fill(); g.stroke();
+            }
+            g.restore();
+          }
           /* DT: drt.js's DR zone trades, [order ms, side, entry, stop,
              target 1, target 2 or 0, fill ms or 0, end ms, exit, how,
              label, result]; BTCUSDT prices put in FDUSD by the 5m candle */
@@ -11523,7 +11635,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 90;
+      const DEFAULTS_VER = 91;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11567,6 +11679,7 @@
           showSJ,
           showJV,
           showDR,
+          showOR,
           showDT,
           showBP,
           showPH,
@@ -11732,6 +11845,8 @@
           setShowSJ(st.showSJ);
         if (st.dv >= 90 && typeof st.showJV === "boolean")
           setShowJV(st.showJV);
+        if (st.dv >= 91 && typeof st.showOR === "boolean")
+          setShowOR(st.showOR);
         if (st.dv >= 83 && typeof st.showDR === "boolean")
           setShowDR(st.showDR);
         if (st.dv >= 84 && typeof st.showDT === "boolean")
@@ -12052,6 +12167,7 @@
       $("sjTog").onclick = () => (setShowSJ(!showSJ), sjTick());
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("drTog").onclick = () => setShowDR(!showDR);
+      $("orTog").onclick = () => (setShowOR(!showOR), orTick());
       $("dtTog").onclick = () => setShowDT(!showDT);
       $("bpTog").onclick = () => setShowBP(!showBP);
       $("phTog").onclick = () => setShowPH(!showPH);
@@ -12289,6 +12405,7 @@
         document.head.appendChild(s3);
         sjTick();
         setInterval(sjTick, 60000);
+        setInterval(orTick, 5000);
       }
       {
         /* bp.js: BP's older days (window.BP = {day ms: price}) */
