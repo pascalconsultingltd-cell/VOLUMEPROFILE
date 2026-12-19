@@ -638,7 +638,7 @@
               ><button
                 id="orTog"
                 class="a"
-                title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), Monday to Friday, on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: 0.13% against it (stop) and 0.43% with it (target). Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
+                title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), every day, weekends too (no stock market open then), on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: the range's height against it (stop, about the far side of the range) and twice that with it (target), both from the entry. Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
               >
                 OR
               </button
@@ -3507,8 +3507,9 @@
       }
       /* OR: a day's break on BTCUSDT 1s closes, read from Binance when the day is shown and only as far as its exit: hi / lo of the
          first 5 minutes, sd the side and te / px the second and price of the first close beyond (before 12:00), tx / xp / w its
-         exit (1 target 0.43%, -1 stop 0.13%, 0 the last close before 16:00); n = the next second to read. Finished days are kept */
-      const orM = new Map(), orQ = [], ORK = "or1|";
+         exit (1 target, 2 x the range's height; -1 stop, 1 x, about its far side; 0 the last close before 16:00); n = the next second to read. Finished days are kept */
+      const orM = new Map(), orQ = [], ORK = "or2|",
+        orR = (o) => Math.max(o.hi - o.lo, 2e-4 * o.px);
       let orBusy = false;
       function orDay(d) {
         let o = orM.get(d);
@@ -3523,8 +3524,8 @@
         else if (!o.sd) {
           if (t >= t0 + 9e6) o.end = true;
           else if (c > o.hi || c < o.lo) { o.sd = c > o.hi ? 1 : -1; o.te = t + 1000; o.px = c; }
-        } else if (o.sd * c >= o.sd * o.px * (1 + o.sd * 0.0043)) { o.w = 1; o.xp = o.px * (1 + o.sd * 0.0043); }
-        else if (o.sd * c <= o.sd * o.px * (1 - o.sd * 0.0013)) { o.w = -1; o.xp = c; }
+        } else if (o.sd * (c - o.px) >= 2 * orR(o)) { o.w = 1; o.xp = o.px + 2 * o.sd * orR(o); }
+        else if (o.sd * (o.px - c) >= orR(o)) { o.w = -1; o.xp = c; }
         else if (t >= t0 + 2.34e7 - 1000) { o.w = 0; o.xp = c; }
         if (o.w !== undefined) { o.tx = t + 1000; o.end = true; }
         o.n = t + 1000;
@@ -8234,8 +8235,8 @@
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
             for (let d = dayOf(gA.c.t); d <= end; d += DAY) {
-              const wd = new Date(d).getUTCDay(), t0 = nyOpen(d), t1 = t0 + 3e5;
-              if (!wd || wd > 5 || t1 > now || t0 + 2.34e7 < gA.c.t || t0 > end) continue;
+              const t0 = nyOpen(d), t1 = t0 + 3e5;
+              if (t1 > now || t0 + 2.34e7 < gA.c.t || t0 > end) continue;
               let i = 0, j = k5.length;
               while (i < j) { const h = (i + j) >> 1; if (k5[h].t < t0) i = h + 1; else j = h; }
               const u = uk5.get(t0);
@@ -8249,7 +8250,7 @@
               g.fillRect(xa, P(o.hi), xb - xa, P(o.lo) - P(o.hi));
               hl(o.hi, xa, Math.max(xb, xe), "#2a78d6"); hl(o.lo, xa, Math.max(xb, xe), "#2a78d6");
               if (!inn) continue;
-              const s = o.sd, tp = o.px * (1 + s * 0.0043), sl = o.px * (1 - s * 0.0013), ye = P(o.px),
+              const s = o.sd, tp = o.px + 2 * s * orR(o), sl = o.px - s * orR(o), ye = P(o.px),
                 xx = Math.max(xO(out ? o.tx : Math.min(now, t0 + 2.34e7)), xe + 2), xl = Math.max(xx, xO(o.te + 18e5));
               g.fillStyle = "rgba(8,153,129,.18)"; g.fillRect(xe, Math.min(ye, P(tp)), xx - xe, Math.abs(P(tp) - ye));
               g.fillStyle = "rgba(242,54,69,.18)"; g.fillRect(xe, Math.min(ye, P(sl)), xx - xe, Math.abs(P(sl) - ye));
