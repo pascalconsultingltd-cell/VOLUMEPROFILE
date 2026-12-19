@@ -644,6 +644,13 @@
                 DB
               </button
               ><button
+                id="m4Tog"
+                class="a"
+                title="M40: BTCUSDT against its 40-day average (the mean of the last 960 hourly closes), read at each hourly close: a big green triangle under the candle when the close goes more than 1% over the average, a big red one over it when it goes more than 1% under; between the two the side stays. At the top left: the side now, since when, and the price that would turn it. Closed hours only, never changed after"
+              >
+                M40
+              </button
+              ><button
                 id="orTog"
                 class="a"
                 title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), every day, weekends too (no stock market open then), on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: the range's height against it (stop, about the far side of the range) and twice that with it (target), both from the entry. Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
@@ -3345,6 +3352,8 @@
         showDR = false,
         /* OR: the break of the 09:30 - 09:35 New York range */
         showOR = true,
+        /* M40: price against its 40-day average, 1% margin */
+        showM4 = true,
         showDB = true,
         dbPos = null, // the board's corner, as shares of the window
         /* DT: the DR zone trades from drt.js */
@@ -3509,6 +3518,40 @@
             return;
           } catch (e) {}
         }
+      }
+      /* M40: hourly BTCUSDT closes m4K [close ms, close]; m4S the switches [ms, side, close], m4N now [side, the price that turns it].
+         The side is unknown until the first close beyond the margin, which is no switch */
+      let m4K = [], m4S = [], m4N = null;
+      async function m4Tick() {
+        const H = 36e5, now = Date.now(), z = m4K.length ? m4K[m4K.length - 1][0] : 0;
+        if (!showM4 || now - z < H + 2000) return;
+        for (const h of REST) {
+          try {
+            const t0 = Math.floor(now / H) * H, n = z ? 1 : 6,
+              j = await Promise.all(Array.from({ length: n }, (_, i) => fj(h + "/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000&endTime=" + (t0 - 1 - i * 1000 * H))));
+            if (!j.every(Array.isArray)) continue;
+            const m = new Map(m4K);
+            j.flat().forEach((x) => x[6] < now && m.set(x[0] + H, +x[4]));
+            const K = [...m].sort((a, b) => a[0] - b[0]), S = [];
+            let sum = 0, sd = 0;
+            K.forEach(([t, c], i) => {
+              sum += c - (i >= 960 ? K[i - 960][1] : 0);
+              if (i < 959) return;
+              const a = sum / 960, s = c > a * 1.01 ? 1 : c < a * 0.99 ? -1 : sd;
+              if (sd && s !== sd) S.push([t, s, c]);
+              sd = s;
+              m4N = [sd, a * (sd > 0 ? 0.99 : 1.01)];
+            });
+            m4K = K; m4S = S;
+            schedule();
+            return;
+          } catch (e) {}
+        }
+      }
+      function setShowM4(v) {
+        showM4 = !!v;
+        $("m4Tog").className = showM4 ? "a" : "";
+        schedule();
       }
       function setShowDT(v) {
         showDT = !!v;
@@ -8156,6 +8199,36 @@
             }
             g.restore();
           }
+          /* M40: each switch a big triangle by its candle (kept in view when the candle is above or below), the side now at the top left */
+          if (showM4 && cfg.main && !side && geo.length > 1 && k5.length && m4N) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv, f0 = (v) => Math.round(v).toLocaleString("en-GB");
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.font = "bold 12px ui-monospace,Menlo,monospace";
+            g.lineJoin = "round";
+            for (const [t, s, c] of m4S) {
+              const o = t > gA.c.t && t <= end ? geoAt(t - 1000) : null;
+              if (!o) continue;
+              const x = o.x + o.w / 2, y = Math.max(top + 34, Math.min(bot - 34, Y(s > 0 ? o.c.l : o.c.h) + s * 10)), tx = (s > 0 ? "BTC " : "FDUSD ") + f0(c);
+              g.beginPath(); g.moveTo(x, y); g.lineTo(x - 17, y + s * 28); g.lineTo(x + 17, y + s * 28); g.closePath();
+              g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke();
+              g.fillStyle = s > 0 ? "#00a152" : "#d50000"; g.fill();
+              g.textAlign = "left"; g.textBaseline = "middle";
+              g.strokeText(tx, x + 21, y + s * 18); g.fillText(tx, x + 21, y + s * 18);
+            }
+            const l = m4S[m4S.length - 1], s = m4N[0];
+            if (s) {
+              const X = x0 + 24, y = top + (s > 0 ? 6 : 34), col = s > 0 ? "#00a152" : "#d50000";
+              g.strokeStyle = "#fff"; g.lineWidth = 4; g.fillStyle = col;
+              g.beginPath(); g.moveTo(X, y); g.lineTo(X - 17, y + s * 28); g.lineTo(X + 17, y + s * 28); g.closePath(); g.stroke(); g.fill();
+              g.textAlign = "left"; g.textBaseline = "top";
+              [(s > 0 ? "BTC, turns under " : "FDUSD, turns over ") + f0(m4N[1]), l ? "since " + new Date(l[0]).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " at " + f0(l[2]) : ""]
+                .forEach((tx, i) => { g.strokeText(tx, X + 22, top + 7 + i * 15); g.fillText(tx, X + 22, top + 7 + i * 15); });
+            }
+            g.restore();
+          }
           /* DR: the 09:30 New York range, its confirmation and where the
              pullback and the extension usually end (DR_T); closed 5m
              candles only, the real ones once the session is over */
@@ -11681,7 +11754,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 92;
+      const DEFAULTS_VER = 93;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11726,6 +11799,7 @@
           showJV,
           showDR,
           showOR,
+          showM4,
           showDB,
           dbPos,
           showDT,
@@ -11895,6 +11969,8 @@
           setShowJV(st.showJV);
         if (st.dv >= 91 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
+        if (st.dv >= 93 && typeof st.showM4 === "boolean")
+          setShowM4(st.showM4);
         if (st.dv >= 92 && typeof st.showDB === "boolean")
           setShowDB(st.showDB);
         if (Array.isArray(st.dbPos) && st.dbPos.every(Number.isFinite)) dbPos = st.dbPos;
@@ -12218,6 +12294,7 @@
       $("sjTog").onclick = () => (setShowSJ(!showSJ), sjTick());
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("drTog").onclick = () => setShowDR(!showDR);
+      $("m4Tog").onclick = () => (setShowM4(!showM4), m4Tick());
       $("orTog").onclick = () => (setShowOR(!showOR), orTick());
       $("dbTog").onclick = () => (setShowDB(!showDB), dbTick());
       setTimeout(() => (setShowDB(showDB), dbTick()), 1500); // once the saved toggles are read
@@ -12458,6 +12535,8 @@
         document.head.appendChild(s3);
         sjTick();
         setInterval(sjTick, 60000);
+        m4Tick();
+        setInterval(m4Tick, 20000);
         setInterval(orTick, 5000);
       }
       {
