@@ -636,6 +636,14 @@
                 DR
               </button
               ><button
+                id="dbTog"
+                class="a"
+                title="DB: a small board served on this computer (127.0.0.1:5180), over the chart; drag it by its top bar. Only when the page is opened from this computer; nothing is shown while the board is not running. Click: on / off"
+                hidden
+              >
+                DB
+              </button
+              ><button
                 id="orTog"
                 class="a"
                 title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), every day, weekends too (no stock market open then), on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: the range's height against it (stop, about the far side of the range) and twice that with it (target), both from the entry. Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
@@ -3337,6 +3345,8 @@
         showDR = false,
         /* OR: the break of the 09:30 - 09:35 New York range */
         showOR = true,
+        showDB = true,
+        dbPos = null, // the board's corner, as shares of the window
         /* DT: the DR zone trades from drt.js */
         showDT = false,
         /* BP: each day's biggest bell's POC, until touched */
@@ -3563,6 +3573,43 @@
         const o = orM.get(dayOf(Date.now()));
         if (o && !o.end && o.n < Date.now() - 2000 && !orQ.includes(dayOf(Date.now()))) orQ.push(dayOf(Date.now()));
         orRun();
+      }
+      /* DB: the board of 127.0.0.1:5180 in a frame, only on a page opened from this computer; looked for every 30 s until it answers */
+      const dbLocal = /^(file:|https?:\/\/(localhost|127\.0\.0\.1)[:/])/.test(location.href);
+      let dbBox = null;
+      function dbPlace() {
+        const p = dbPos || [0.2, 0.12];
+        dbBox.style.left = Math.max(0, Math.min(innerWidth - dbBox.offsetWidth, p[0] * innerWidth)) + "px";
+        dbBox.style.top = Math.max(0, Math.min(innerHeight - 40, p[1] * innerHeight)) + "px";
+      }
+      async function dbTick() {
+        if (!dbLocal || !showDB || dbBox) return;
+        try { await fetch("http://127.0.0.1:5180/", { mode: "no-cors" }); } catch { return; }
+        if (dbBox) return;
+        dbBox = document.createElement("div");
+        dbBox.style.cssText = "position:fixed;z-index:40;width:min(480px,96vw);border:1px solid #8886;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003";
+        dbBox.innerHTML = '<div style="height:11px;background:#8883;cursor:move;touch-action:none"></div><iframe src="http://127.0.0.1:5180/" title="Board" style="display:block;width:100%;height:200px;border:0"></iframe>';
+        document.body.append(dbBox);
+        const bar = dbBox.firstChild;
+        bar.onpointerdown = (e) => {
+          const r = dbBox.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+          bar.setPointerCapture(e.pointerId);
+          bar.onpointermove = (m) => ((dbPos = [(m.clientX - x) / innerWidth, (m.clientY - y) / innerHeight]), dbPlace());
+        };
+        bar.onpointerup = bar.onpointercancel = () => (bar.onpointermove = null);
+        dbBox.hidden = !showDB;
+        dbPlace();
+      }
+      addEventListener("message", (e) => {
+        if (dbBox && e.source === dbBox.lastChild.contentWindow && e.data.dbH > 0) dbBox.lastChild.style.height = Math.min(600, Math.ceil(e.data.dbH)) + "px";
+      });
+      addEventListener("resize", () => dbBox && dbPlace());
+      setInterval(dbTick, 30000);
+      function setShowDB(v) {
+        showDB = !!v;
+        $("dbTog").hidden = !dbLocal;
+        $("dbTog").className = showDB ? "a" : "";
+        if (dbBox) dbBox.hidden = !showDB;
       }
       function setShowOR(v) {
         showOR = !!v;
@@ -11634,7 +11681,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 91;
+      const DEFAULTS_VER = 92;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11679,6 +11726,8 @@
           showJV,
           showDR,
           showOR,
+          showDB,
+          dbPos,
           showDT,
           showBP,
           showPH,
@@ -11846,6 +11895,9 @@
           setShowJV(st.showJV);
         if (st.dv >= 91 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
+        if (st.dv >= 92 && typeof st.showDB === "boolean")
+          setShowDB(st.showDB);
+        if (Array.isArray(st.dbPos) && st.dbPos.every(Number.isFinite)) dbPos = st.dbPos;
         if (st.dv >= 83 && typeof st.showDR === "boolean")
           setShowDR(st.showDR);
         if (st.dv >= 84 && typeof st.showDT === "boolean")
@@ -12167,6 +12219,8 @@
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("drTog").onclick = () => setShowDR(!showDR);
       $("orTog").onclick = () => (setShowOR(!showOR), orTick());
+      $("dbTog").onclick = () => (setShowDB(!showDB), dbTick());
+      setTimeout(() => (setShowDB(showDB), dbTick()), 1500); // once the saved toggles are read
       $("dtTog").onclick = () => setShowDT(!showDT);
       $("bpTog").onclick = () => setShowBP(!showBP);
       $("phTog").onclick = () => setShowPH(!showPH);
