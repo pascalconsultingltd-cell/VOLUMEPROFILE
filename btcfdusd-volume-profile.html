@@ -622,6 +622,13 @@
                 SJ
               </button
               ><button
+                id="jvTog"
+                class="a"
+                title="JV: the vol expected over the next hour, in day vols, as a pane under the chart. Blue: the usual vol of the UTC hours ahead (weekday / weekend, measured on 2024) x a boost from each closed BTCUSDT 5m move against its usual size, fading at two speeds (20 min and 12 h). Grey: the usual level alone. Known at each 5m close, never changed after. Empty over the first day loaded (the slow fade needs it)"
+              >
+                JV
+              </button
+              ><button
                 id="drTog"
                 class="a"
                 title="DR: the 09:30 - 10:30 New York range on BTCUSDT 5m candles (as the stats; put in FDUSD by the ratio at 10:30), Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (the hour's lowest and highest 5m close; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday in the TRUE sessions (the other side held; about 120 each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), blue ladder = the usual give-back under the extreme since the confirmation (25 - 75%, median dashed; it steps with each new extreme, to the time 75% of give-backs were done), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
@@ -856,6 +863,7 @@
         <div id="tdPane" class="subp" title="TD: taker delta, BTCUSDT perpetual (BTC)"><canvas id="ctd"></canvas></div>
         <div id="toPane" class="subp on" title="TO: share of the open interest moved on taker buys, rolling 24h (%)"><canvas id="cto"></canvas></div>
         <div id="iPane" class="subp" title="I"><canvas id="ci"></canvas></div>
+        <div id="jvPane" class="subp on" title="JV: vol expected over the next hour (day vols); grey = the hour's usual level"><canvas id="cjv"></canvas></div>
       </div>
     </main>
     <div id="toast"></div>
@@ -1272,7 +1280,7 @@
          candle spans [t, t + cMs), a line-break brick from the
          brick before it */
       function drawSubs(geo, v, hover, mode) {
-        if (!v || !geo || !(showOI || showTD || showTO || showI)) return;
+        if (!v || !geo || !(showOI || showTD || showTO || showI || showJV)) return;
         const five = TF === "5m",
           cMs = five ? 3e5 : 15000,
           kMs = five ? 3e5 : 6e4,
@@ -1317,7 +1325,7 @@
           more = (S, back = 0) => G.length && fMore(S, G[0].c.t - back),
           cR = $("c").getBoundingClientRect(),
           cL = cR.left,
-          pane = (id, val, bars, pct, lines = []) => {
+          pane = (id, val, bars, pct, lines = [], fx) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1362,9 +1370,9 @@
             hi = zm + (hi - zm) * z;
             lo = zm - (zm - lo) * z;
             const Y = (p) => top + ((hi - p) / (hi - lo)) * (bot - top),
-              f = (p) => pct ? p.toFixed(1) + "%"
+              f = fx || ((p) => pct ? p.toFixed(1) + "%"
                 : bars ? (p > 0 ? "+" : "") +
-                p.toFixed(hi < 10 ? 1 : 0) : (p / 1000).toFixed(2) + "k",
+                p.toFixed(hi < 10 ? 1 : 0) : (p / 1000).toFixed(2) + "k"),
               h = pts.find((q) => q.i === hover),
               tag = (y, t, bg, fg) => {
                 g.fillStyle = bg;
@@ -1457,6 +1465,15 @@
         /* I: bars = the value, lines = its lowest and highest */
         if (showI && indM.size) pane("ci", ind(0), true, false,
           [[ind(1), "#8e0000"], [ind(2), "#00695c"]]);
+        /* JV: the forecast known at the span's end (the last closed 5m bar) */
+        if (showJV) {
+          jvBuild();
+          const jv = (k) => (i) => {
+            const x = jvM.get(Math.floor(Math.min(span(i)[1], lim, Date.now()) / 3e5) * 3e5);
+            return x ? x[k] : null;
+          };
+          pane("cjv", jv(0), false, false, [[jv(1), "#8a94a3"]], (p) => p.toFixed(2));
+        }
       }
       /*
        * k5 = 5m candles (main chart), k15 = 15m candles
@@ -3362,6 +3379,41 @@
             return;
           } catch (e) {}
         }
+      }
+      /* JV: next hour's vol (day vols) at each 5m close = sqrt(usual x (w0 + w1 fast + w2 slow)):
+         usual = JVP.PM (1 min variance by UTC hour, weekday / weekend, 2024) over the 60 min ahead;
+         fast / slow = fading means (T 20 / 720 min) of each closed BTCUSDT 5m move squared against its usual level.
+         jvM: 5m close time -> [forecast, usual]; nothing over the first day loaded */
+      let showJV = true, jvSig = "";
+      const jvM = new Map(),
+        JVP = { T: [20, 720], w: [0.09275, 0.46523, 0.49586], PM: [
+          [0.02394, 0.02905, 0.02111, 0.0164, 0.0138, 0.01329, 0.01445, 0.01506, 0.01765, 0.01658, 0.01454, 0.01509, 0.03052, 0.0361, 0.05281, 0.04434, 0.03572, 0.03763, 0.03014, 0.03266, 0.02963, 0.02634, 0.02187, 0.01519],
+          [0.01113, 0.01057, 0.007765, 0.00645, 0.006789, 0.005978, 0.004781, 0.006071, 0.005047, 0.005857, 0.005778, 0.005946, 0.007209, 0.008459, 0.01159, 0.009488, 0.009809, 0.01175, 0.008848, 0.01139, 0.02142, 0.01259, 0.01892, 0.01394]] };
+      function setShowJV(v) {
+        showJV = !!v;
+        $("jvTog").className = showJV ? "a" : "";
+        $("jvPane").classList.toggle("on", showJV);
+        schedule();
+      }
+      function jvBuild() {
+        const ks = [...uk5.keys()].filter((t) => t + 3e5 <= Date.now()).sort((a, b) => a - b),
+          sig = ks.length + "|" + ks[ks.length - 1] + "|" + volDays.size + "|" + volN;
+        if (sig === jvSig) return;
+        jvSig = sig;
+        jvM.clear();
+        const pm = (t) => { const d = new Date(t), w = d.getUTCDay(); return JVP.PM[w === 0 || w === 6 ? 1 : 0][d.getUTCHours()]; },
+          [a1, a2] = JVP.T.map((T) => Math.exp(-5 / T));
+        let e1 = 1, e2 = 1;
+        ks.forEach((t, i) => {
+          if (!i || t - ks[i - 1] !== 3e5) return;
+          const v = volOfDay(dayOf(t)) || volN, d = uk5.get(t)[3] - uk5.get(ks[i - 1])[3], z = (d * d) / (v * v) / (5 * pm(t));
+          e1 = e1 * a1 + (1 - a1) * z;
+          e2 = e2 * a2 + (1 - a2) * z;
+          if (t - ks[0] < 864e5) return;
+          let b = 0;
+          for (let m = 0; m < 12; m++) b += 5 * pm(t + 3e5 + m * 3e5);
+          jvM.set(t + 3e5, [Math.sqrt(b * (JVP.w[0] + JVP.w[1] * e1 + JVP.w[2] * e2)), Math.sqrt(b)]);
+        });
       }
       function setShowSJ(v) {
         showSJ = !!v;
@@ -11436,7 +11488,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 89;
+      const DEFAULTS_VER = 90;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11478,6 +11530,7 @@
           showVX,
           showJP,
           showSJ,
+          showJV,
           showDR,
           showDT,
           showBP,
@@ -11642,6 +11695,8 @@
           setShowJP(st.showJP);
         if (st.dv >= 89 && typeof st.showSJ === "boolean")
           setShowSJ(st.showSJ);
+        if (st.dv >= 90 && typeof st.showJV === "boolean")
+          setShowJV(st.showJV);
         if (st.dv >= 83 && typeof st.showDR === "boolean")
           setShowDR(st.showDR);
         if (st.dv >= 84 && typeof st.showDT === "boolean")
@@ -11960,6 +12015,7 @@
       $("vxTog").onclick = () => setShowVX(!showVX);
       $("jpTog").onclick = () => (setShowJP(!showJP), jpTick());
       $("sjTog").onclick = () => (setShowSJ(!showSJ), sjTick());
+      $("jvTog").onclick = () => setShowJV(!showJV);
       $("drTog").onclick = () => setShowDR(!showDR);
       $("dtTog").onclick = () => setShowDT(!showDT);
       $("bpTog").onclick = () => setShowBP(!showBP);
