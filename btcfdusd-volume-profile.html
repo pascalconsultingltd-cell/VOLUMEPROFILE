@@ -603,7 +603,7 @@
               ><button
                 id="vxTog"
                 class="a"
-                title="VX: V2 extremes. A closed 5m candle whose close is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster (none on that side in the hour before), then each candle of the cluster further from V2 than its last point (a smaller %): an orange triangle over the candle (close over V2) or under it (close under), with the share of the 1m touches (2024-26) as far from V2 as the candle's high (over) or low (under), or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
+                title="VX: V2 extremes. A closed 5m candle whose high (over V2) or low (under) is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster (none on that side in the hour before), then each candle of the cluster further from V2 than its last point (a smaller %): an orange triangle over the candle (high over V2) or under it (low under), with the share of the 1m touches (2024-26) as far from V2 as the candle's high (over) or low (under), or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
               >
                 VX
               </button
@@ -2858,7 +2858,7 @@
         }
         return { ctx: "ma", ev };
       }
-      /* VX: today's orange triangles (the drawing's rule: a closed 5m close VXQ vols or more
+      /* VX: today's orange triangles (the drawing's rule: a closed 5m high / low VXQ vols or more
          from V2, first of its cluster), on the last two closed candles */
       /* CZ: a day's coils from its BTCUSDT 1s rows (usdtK), the study's rule (data/study/cz.py): at each minute's end
          T, path = the sum of |1s close moves| over the 10 minutes before, net = |the move over them|; a coil when
@@ -2899,10 +2899,10 @@
           if (c.t >= d && yv === null) { if (!(vv > 0)) return null; yv = pv / vv; pv = vv = 0; }
           pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q; vv += q;
           if (yv === null) continue;
-          const w = Math.max(0, 1 - (c.t + 3e5 - d) / 432e5), m = w * yv + (1 - w) * pv / vv, s = c.c > m ? 1 : -1;
-          if (Math.abs(c.c - m) / vf < VXQ) continue;
-          /* the distance shown: the candle's high (over V2) or low (under) */
+          const w = Math.max(0, 1 - (c.t + 3e5 - d) / 432e5), m = w * yv + (1 - w) * pv / vv, s = c.h - m >= m - c.l ? 1 : -1;
+          /* the distance: the candle's high (over V2) or low (under) */
           const x = s > 0 ? c.h : c.l, z = Math.abs(x - m) / vf;
+          if (z < VXQ) continue;
           /* first of a cluster, or further than the cluster's last point (a smaller %) */
           const nw = !(c.t - lf[s] <= 36e5) || z > bz[s];
           if (nw) bz[s] = z;
@@ -7879,10 +7879,10 @@
               /* V2: yesterday's weight 1 at 00:00, 0 from 12:00 */
               const m2 = yv === null ? null : (() => { const w = Math.max(0, 1 - (e - d) / 432e5); return w * yv + (1 - w) * m; })();
               if (m2 !== null) v2.push([x, Y(m2), vv === q]);
-              /* VX: the close VXQ vols or more from V2; its distance = the candle's high (over V2) or low (under); a point = the first
+              /* VX: the candle's high (over V2) or low (under) VXQ vols or more from V2; a point = the first
                  of a cluster (none on that side in the hour before), or one further than the cluster's last point (a smaller %) */
-              if (showVX && vf > 0 && m2 !== null && Math.abs(c.c - m2) >= VXQ * vf) {
-                const s = c.c > m2 ? 1 : -1, z = Math.abs((s > 0 ? c.h : c.l) - m2) / vf;
+              if (showVX && vf > 0 && m2 !== null && Math.max(c.h - m2, m2 - c.l) >= VXQ * vf) {
+                const s = c.h - m2 >= m2 - c.l ? 1 : -1, z = Math.abs((s > 0 ? c.h : c.l) - m2) / vf;
                 if ((!(c.t - lf[s] <= 3600000) || z > bz[s]) && e < d + DAY) { fl.push({ s, t: e, v: z, y: s > 0 ? Y(c.h) - 3 : Y(c.l) + 3 }); bz[s] = z; }
                 lf[s] = c.t;
               }
