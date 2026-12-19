@@ -646,7 +646,7 @@
               ><button
                 id="m4Tog"
                 class="a"
-                title="M40: BTCUSDT against its 40-day average (the mean of the last 960 hourly closes), read at each hourly close: a big green triangle under the candle when the close goes more than 1% over the average, a big red one over it when it goes more than 1% under; between the two the side stays. At the top left: the side now, since when, and the price that would turn it. Closed hours only, never changed after"
+                title="M40: BTCUSDT against its 40-day average (the mean of the last 960 hourly closes), drawn as a red line (it never moves the price scale) and read at each hourly close: a big green triangle under the candle when the close goes more than 1% over the average, a big red one over it when it goes more than 1% under; between the two the side stays. At the top left: the side now, since when, and the price that would turn it. Closed hours only, never changed after"
               >
                 M40
               </button
@@ -3519,9 +3519,9 @@
           } catch (e) {}
         }
       }
-      /* M40: hourly BTCUSDT closes m4K [close ms, close]; m4S the switches [ms, side, close], m4N now [side, the price that turns it].
+      /* M40: hourly BTCUSDT closes m4K [close ms, close]; m4S the switches [ms, side, close], m4A the average [ms, price], m4N now [side, the price that turns it].
          The side is unknown until the first close beyond the margin, which is no switch */
-      let m4K = [], m4S = [], m4N = null;
+      let m4K = [], m4S = [], m4A = [], m4N = null;
       async function m4Tick() {
         const H = 36e5, now = Date.now(), z = m4K.length ? m4K[m4K.length - 1][0] : 0;
         if (!showM4 || now - z < H + 2000) return;
@@ -3532,7 +3532,7 @@
             if (!j.every(Array.isArray)) continue;
             const m = new Map(m4K);
             j.flat().forEach((x) => x[6] < now && m.set(x[0] + H, +x[4]));
-            const K = [...m].sort((a, b) => a[0] - b[0]), S = [];
+            const K = [...m].sort((a, b) => a[0] - b[0]), S = [], A = [];
             let sum = 0, sd = 0;
             K.forEach(([t, c], i) => {
               sum += c - (i >= 960 ? K[i - 960][1] : 0);
@@ -3540,9 +3540,10 @@
               const a = sum / 960, s = c > a * 1.01 ? 1 : c < a * 0.99 ? -1 : sd;
               if (sd && s !== sd) S.push([t, s, c]);
               sd = s;
+              A.push([t, a]);
               m4N = [sd, a * (sd > 0 ? 0.99 : 1.01)];
             });
-            m4K = K; m4S = S;
+            m4K = K; m4S = S; m4A = A;
             schedule();
             return;
           } catch (e) {}
@@ -3631,7 +3632,8 @@
         if (dbBox) return;
         dbBox = document.createElement("div");
         dbBox.style.cssText = "position:fixed;z-index:40;width:min(480px,96vw);border:1px solid #8886;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003";
-        dbBox.innerHTML = '<div style="height:11px;background:#8883;cursor:move;touch-action:none"></div><iframe src="http://127.0.0.1:5180/" title="Board" style="display:block;width:100%;height:200px;border:0"></iframe>';
+        /* the board takes no click: once clicked it would keep the keyboard, and Alt+R with it */
+        dbBox.innerHTML = '<div style="height:11px;background:#8883;cursor:move;touch-action:none"></div><iframe src="http://127.0.0.1:5180/" title="Board" tabindex="-1" style="display:block;width:100%;height:200px;border:0;pointer-events:none"></iframe>';
         document.body.append(dbBox);
         const bar = dbBox.firstChild;
         bar.onpointerdown = (e) => {
@@ -5884,11 +5886,13 @@
           };
           /* Alt+R: prices centred on the previous day's last
              sub POC (the ladder's 0; else the latest POC), 6
-             vol steps above and below, once the POCs are in */
+             vol steps above and below, once the POCs are in; moved
+             toward the price when it is more than 4.5 steps away */
           if (pocHome && zp.length && volN > 0) {
             const yd = prevDay(dayOf(NOW())),
               q = zp.filter((z) => z.ds === yd).pop(),
-              p = (q || zp[zp.length - 1]).p;
+              p0 = (q || zp[zp.length - 1]).p, far = vS[vS.length - 1].c - p0,
+              p = p0 + Math.sign(far) * Math.max(0, Math.abs(far) - 4.5 * volN);
             lock = { hi: p + 6 * volN, lo: p - 6 * volN };
             ysc = 1;
             ypan = 0;
@@ -8199,7 +8203,7 @@
             }
             g.restore();
           }
-          /* M40: each switch a big triangle by its candle (kept in view when the candle is above or below), the side now at the top left */
+          /* M40: the average a red line (the scale and Alt+R ignore it), each switch a big triangle by its candle (kept in view when the candle is above or below), the side now at the top left */
           if (showM4 && cfg.main && !side && geo.length > 1 && k5.length && m4N) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv, f0 = (v) => Math.round(v).toLocaleString("en-GB");
             g.save();
@@ -8208,8 +8212,15 @@
             g.clip();
             g.font = "bold 12px ui-monospace,Menlo,monospace";
             g.lineJoin = "round";
+            let pen = 0;
+            g.strokeStyle = "#e53935"; g.lineWidth = 2; g.beginPath();
+            for (let i = Math.max(0, m4A.findIndex((z) => z[0] > gA.c.t)); i < m4A.length && m4A[i][0] <= Math.min(end, NOW()); i++) {
+              const t = m4A[i][0], o = t > gA.c.t ? geoAt(t - 1000) : null, x = o && o.x + o.w * Math.min(1, (t - o.c.t) / iv);
+              if (o) pen++ ? g.lineTo(x, Y(m4A[i][1])) : g.moveTo(x, Y(m4A[i][1]));
+            }
+            g.stroke();
             for (const [t, s, c] of m4S) {
-              const o = t > gA.c.t && t <= end ? geoAt(t - 1000) : null;
+              const o = t > gA.c.t && t <= Math.min(end, NOW()) ? geoAt(t - 1000) : null;
               if (!o) continue;
               const x = o.x + o.w / 2, y = Math.max(top + 34, Math.min(bot - 34, Y(s > 0 ? o.c.l : o.c.h) + s * 10)), tx = (s > 0 ? "BTC " : "FDUSD ") + f0(c);
               g.beginPath(); g.moveTo(x, y); g.lineTo(x - 17, y + s * 28); g.lineTo(x + 17, y + s * 28); g.closePath();
@@ -8219,7 +8230,7 @@
               g.strokeText(tx, x + 21, y + s * 18); g.fillText(tx, x + 21, y + s * 18);
             }
             const l = m4S[m4S.length - 1], s = m4N[0];
-            if (s) {
+            if (s && !RPL) {
               const X = x0 + 24, y = top + (s > 0 ? 6 : 34), col = s > 0 ? "#00a152" : "#d50000";
               g.strokeStyle = "#fff"; g.lineWidth = 4; g.fillStyle = col;
               g.beginPath(); g.moveTo(X, y); g.lineTo(X - 17, y + s * 28); g.lineTo(X + 17, y + s * 28); g.closePath(); g.stroke(); g.fill();
