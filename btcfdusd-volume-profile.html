@@ -653,7 +653,7 @@
               ><button
                 id="dialTog"
                 class="a"
-                title="DIAL: trend dial, 0 to 100. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Third line, fixed at 00:00 UTC for the whole day: the share of all the coins to hold (the dial at 00:00), then the share of the day before. Holding more than it: the rule sells down to it; holding less: it buys up to it. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
+                title="DIAL: trend dial, 0 to 100, at the top left of the volume profiles. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Third line, fixed at 00:00 UTC for the whole day: the share of all the coins to hold (the dial at 00:00), then the share of the day before. Holding more than it: the rule sells down to it; holding less: it buys up to it. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
               >
                 DIAL
               </button
@@ -8289,22 +8289,29 @@
             }
             g.restore();
           }
-          /* DIAL: the strip under the candles (each with the dial known at its open) and the dial now, at the top left */
-          if (showDial && cfg.main && !side && geo.length > 1 && m4D.length) {
+          /* DIAL: the strip under the candles (each with the dial known at its open) and the dial now, at the top left of the profiles */
+          if (showDial && cfg.main && m4D.length) {
             const col = (v) => { const z = v < 50 ? [213, 0, 0] : [0, 161, 82], k = Math.abs(v - 50) / 50; return "rgb(" + [158, 158, 158].map((q, i) => Math.round(q + (z[i] - q) * k)).join() + ")"; };
+            if (!side && geo.length > 1) {
+              g.save();
+              g.beginPath();
+              g.rect(x0, top, px0 - x0, bot - top);
+              g.clip();
+              geo.forEach((o, i) => {
+                const v = dialAt(o.c.t);
+                if (v === null) return;
+                g.fillStyle = col(v);
+                g.fillRect(o.x, bot - 7, (i < geo.length - 1 ? geo[i + 1].x : o.x + sw) - o.x + 0.5, 7);
+              });
+              g.restore();
+            }
             g.save();
             g.beginPath();
-            g.rect(x0, top, px0 - x0, bot - top);
+            g.rect(1, top, tpoW ? pL - 2 : 0, botV - top);
             g.clip();
-            geo.forEach((o, i) => {
-              const v = dialAt(o.c.t);
-              if (v === null) return;
-              g.fillStyle = col(v);
-              g.fillRect(o.x, bot - 7, (i < geo.length - 1 ? geo[i + 1].x : o.x + sw) - o.x + 0.5, 7);
-            });
             const v = dialAt(NOW()), w = dialAt(NOW() - 7 * 864e5);
-            if (v !== null) {
-              const X = x0 + 34, Y0 = top + 33, R = 24, an = (q) => Math.PI * (1 + q / 100);
+            if (v !== null && tpoW) {
+              const X = 38, Y0 = top + 33, R = 24, an = (q) => Math.PI * (1 + q / 100);
               g.lineWidth = 12; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
               g.lineWidth = 7;
               for (let q = 0; q < 100; q += 5) { g.strokeStyle = col(q + 2.5); g.beginPath(); g.arc(X, Y0, R, an(q), an(q + 5) + 0.02); g.stroke(); }
@@ -8321,7 +8328,7 @@
             }
             g.restore();
           }
-          /* QM: quiet or loud now, a dial under the trend dial, and a dashed line at each turn */
+          /* QM: quiet or loud now, a dial at the top left of the candles, and a dashed line at each turn */
           if (showQM && cfg.main && !side && geo.length > 1 && m4Q.length) {
             const q = qmAt(NOW()), col = (z) => z ? "#1565c0" : "#e65100", gA = geo[0], gZ = geo[geo.length - 1], iv = geo[1].c.t - gA.c.t, end = Math.min(gZ.c.t + iv, NOW());
             g.save();
@@ -8342,7 +8349,7 @@
               if (x - lx > 50) { g.textBaseline = "bottom"; say(z ? "QUIET" : "LOUD", x + 5, bot - 12, col(z)); lx = x; }
             }
             if (q) {
-              const X = x0 + 34, Y0 = top + 93, R = 24, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
+              const X = x0 + 34, Y0 = top + 33, R = 24, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
               g.lineWidth = 12; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
               g.lineWidth = 7;
               for (const z of [1, 0]) { g.strokeStyle = col(z); g.beginPath(); g.arc(X, Y0, R, an(z ? 0 : 0.5), an(z ? 0.5 : 1)); g.stroke(); }
@@ -8350,7 +8357,7 @@
               ray(0.5, R - 6, R + 6, 2, "#222"); ray(p, 0, R + 2, 6, "#fff"); ray(p, 0, R + 2, 3, "#222");
               g.textBaseline = "top";
               [(q[1] ? "QUIET market" : "LOUD market") + (since ? " since " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""), "volatility " + (q[2] * 100).toFixed(2) + "% an hour, quiet under " + (q[3] * 100).toFixed(2)]
-                .forEach((tx, i) => say(tx, X + 34, top + 67 + i * 15, col(q[1])));
+                .forEach((tx, i) => say(tx, X + 34, top + 7 + i * 15, col(q[1])));
             }
             g.restore();
           }
