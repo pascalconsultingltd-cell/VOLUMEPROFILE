@@ -651,6 +651,13 @@
                 M40
               </button
               ><button
+                id="dialTog"
+                class="a"
+                title="DIAL: trend dial, 0 to 100. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
+              >
+                DIAL
+              </button
+              ><button
                 id="orTog"
                 class="a"
                 title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), every day, weekends too (no stock market open then), on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: the range's height against it (stop, about the far side of the range) and twice that with it (target), both from the entry. Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
@@ -3354,6 +3361,7 @@
         showOR = true,
         /* M40: price against its 40-day average, 1% margin */
         showM4 = true,
+        showDial = true,
         showDB = true,
         dbPos = null, // the board's corner, as shares of the window
         /* DT: the DR zone trades from drt.js */
@@ -3522,9 +3530,12 @@
       /* M40: hourly BTCUSDT closes m4K [close ms, close]; m4S the switches [ms, side, close], m4A the average [ms, price], m4N now [side, the price that turns it].
          The side is unknown until the first close beyond the margin, which is no switch */
       let m4K = [], m4S = [], m4A = [], m4N = null;
+      /* DIAL, from the same closes: m4D [close ms, how many of the 1 - 100 day averages are on the BTC side], from the hour all 100 sides are known */
+      let m4D = [];
+      const dialAt = (t) => { const i = m4D.length ? Math.min(m4D.length - 1, Math.floor((t - m4D[0][0]) / 36e5)) : -1; return i < 0 ? null : m4D[i][1]; };
       async function m4Tick() {
         const H = 36e5, now = Date.now(), z = m4K.length ? m4K[m4K.length - 1][0] : 0;
-        if (!showM4 || now - z < H + 2000) return;
+        if (!(showM4 || showDial) || now - z < H + 2000) return;
         for (const h of REST) {
           try {
             const t0 = Math.floor(now / H) * H, n = z ? 1 : 6,
@@ -3543,7 +3554,18 @@
               A.push([t, a]);
               m4N = [sd, a * (sd > 0 ? 0.99 : 1.01)];
             });
-            m4K = K; m4S = S; m4A = A;
+            const cs = [0], sds = new Int8Array(101), D = [];
+            K.forEach(([t, c], i) => {
+              cs.push(cs[i] + c);
+              let on = 0, un = 0;
+              for (let L = 1; L <= 100; L++) {
+                const n = L * 24, a = i >= n - 1 ? (cs[i + 1] - cs[i + 1 - n]) / n : 0;
+                if (a) sds[L] = c > a * 1.01 ? 1 : c < a * 0.99 ? -1 : sds[L];
+                if (sds[L] > 0) on++; else if (!sds[L]) un++;
+              }
+              if (!un) D.push([t, on]);
+            });
+            m4K = K; m4S = S; m4A = A; m4D = D;
             schedule();
             return;
           } catch (e) {}
@@ -3552,6 +3574,11 @@
       function setShowM4(v) {
         showM4 = !!v;
         $("m4Tog").className = showM4 ? "a" : "";
+        schedule();
+      }
+      function setShowDial(v) {
+        showDial = !!v;
+        $("dialTog").className = showDial ? "a" : "";
         schedule();
       }
       function setShowDT(v) {
@@ -8240,6 +8267,32 @@
             }
             g.restore();
           }
+          /* DIAL: the strip under the candles (each with the dial known at its open) and the dial now, under M40's text */
+          if (showDial && cfg.main && !side && geo.length > 1 && m4D.length) {
+            const col = (v) => { const z = v < 50 ? [213, 0, 0] : [0, 161, 82], k = Math.abs(v - 50) / 50; return "rgb(" + [158, 158, 158].map((q, i) => Math.round(q + (z[i] - q) * k)).join() + ")"; };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            geo.forEach((o, i) => {
+              const v = dialAt(o.c.t);
+              if (v === null) return;
+              g.fillStyle = col(v);
+              g.fillRect(o.x, bot - 7, (i < geo.length - 1 ? geo[i + 1].x : o.x + sw) - o.x + 0.5, 7);
+            });
+            const v = dialAt(NOW()), w = dialAt(NOW() - 7 * 864e5);
+            if (v !== null) {
+              const X = x0 + 34, Y0 = top + 78, R = 24, an = (q) => Math.PI * (1 + q / 100);
+              g.lineWidth = 12; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
+              g.lineWidth = 7;
+              for (let q = 0; q < 100; q += 5) { g.strokeStyle = col(q + 2.5); g.beginPath(); g.arc(X, Y0, R, an(q), an(q + 5) + 0.02); g.stroke(); }
+              const ray = (q, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(q)), Y0 + a * Math.sin(an(q))); g.lineTo(X + b * Math.cos(an(q)), Y0 + b * Math.sin(an(q))); g.stroke(); };
+              ray(60, R - 6, R + 6, 2, "#222"); ray(v, 0, R + 2, 6, "#fff"); ray(v, 0, R + 2, 3, "#222");
+              g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "top"; g.lineJoin = "round"; g.strokeStyle = "#fff"; g.lineWidth = 4; g.fillStyle = col(v);
+              ["trend dial " + v + " of 100", w === null ? "" : "7 days ago " + w].forEach((tx, i) => { g.strokeText(tx, X + 34, top + 52 + i * 15); g.fillText(tx, X + 34, top + 52 + i * 15); });
+            }
+            g.restore();
+          }
           /* DR: the 09:30 New York range, its confirmation and where the
              pullback and the extension usually end (DR_T); closed 5m
              candles only, the real ones once the session is over */
@@ -11765,7 +11818,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 93;
+      const DEFAULTS_VER = 94;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11811,6 +11864,7 @@
           showDR,
           showOR,
           showM4,
+          showDial,
           showDB,
           dbPos,
           showDT,
@@ -11982,6 +12036,8 @@
           setShowOR(st.showOR);
         if (st.dv >= 93 && typeof st.showM4 === "boolean")
           setShowM4(st.showM4);
+        if (st.dv >= 94 && typeof st.showDial === "boolean")
+          setShowDial(st.showDial);
         if (st.dv >= 92 && typeof st.showDB === "boolean")
           setShowDB(st.showDB);
         if (Array.isArray(st.dbPos) && st.dbPos.every(Number.isFinite)) dbPos = st.dbPos;
@@ -12306,6 +12362,7 @@
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("drTog").onclick = () => setShowDR(!showDR);
       $("m4Tog").onclick = () => (setShowM4(!showM4), m4Tick());
+      $("dialTog").onclick = () => (setShowDial(!showDial), m4Tick());
       $("orTog").onclick = () => (setShowOR(!showOR), orTick());
       $("dbTog").onclick = () => (setShowDB(!showDB), dbTick());
       setTimeout(() => (setShowDB(showDB), dbTick()), 1500); // once the saved toggles are read
