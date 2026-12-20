@@ -653,7 +653,7 @@
               ><button
                 id="dialTog"
                 class="a"
-                title="DIAL: trend dial, 0 to 100. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
+                title="DIAL: trend dial, 0 to 100. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Third line, fixed at 00:00 UTC for the whole day: the share of the coins to hold (the dial at 00:00) and the part to buy or sell through the day to get there from the 00:00 before. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
               >
                 DIAL
               </button
@@ -8290,6 +8290,12 @@
               ray(60, R - 6, R + 6, 2, "#222"); ray(v, 0, R + 2, 6, "#fff"); ray(v, 0, R + 2, 3, "#222");
               g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "top"; g.lineJoin = "round"; g.strokeStyle = "#fff"; g.lineWidth = 4; g.fillStyle = col(v);
               ["trend dial " + v + " of 100", w === null ? "" : "7 days ago " + w].forEach((tx, i) => { g.strokeText(tx, X + 34, top + 52 + i * 15); g.fillText(tx, X + 34, top + 52 + i * 15); });
+              /* the day's share: the dial at 00:00 UTC and its change since the 00:00 before, fixed for the day (nothing until the 00:00 close is in) */
+              const d0 = dayOf(NOW()), h = dialAt(d0), y = dialAt(d0 - 864e5), q = h - y;
+              if (y !== null && m4D[m4D.length - 1][0] >= d0) {
+                const tx = "hold " + h + "%, " + (q ? (q > 0 ? "buy " : "sell ") + Math.abs(q) + "% today" : "no trade today");
+                g.fillStyle = q > 0 ? "#00a152" : q < 0 ? "#d50000" : "#555"; g.strokeText(tx, X + 34, top + 82); g.fillText(tx, X + 34, top + 82);
+              }
             }
             g.restore();
           }
