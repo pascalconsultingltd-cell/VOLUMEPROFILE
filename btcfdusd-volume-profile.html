@@ -667,7 +667,7 @@
               ><button
                 id="frTog"
                 class="a"
-                title="FR: BTCUSDT futures funding (Binance USD-M, paid every 8 hours; positive = longs pay shorts, most traders long). The dial: the mean of the last 7 days of payments, ranked against the same 7-day mean at each 00:00 UTC of the year before (0 = lowest of the year, 100 = highest; the mark = the middle). Lines: the 7-day mean, its rank, the last payment. Settled payments only, read every 5 minutes; under QM's dial at the top left of the volume profiles. Click: on / off"
+                title="FR: BTCUSDT futures funding (Binance USD-M, paid every 8 hours; positive = longs pay shorts, most traders long). The dial: the mean of the last 7 days of payments, ranked against the same 7-day mean at each 00:00 UTC of the year before (0 = lowest of the year, 100 = highest). Orange mark: where the neutral 0.01% sits on that scale; Binance adds 0.01% every 8 hours, so 0.01% = futures at spot. Over it: futures above spot, leveraged buyers push harder (longs pushing); under it, even if positive: futures below spot (shorts pushing). Lines: the 7-day mean, its rank, the last payment and which side pushes. Settled payments only, read every 5 minutes; under QM's dial at the top left of the volume profiles. Click: on / off"
               >
                 FR
               </button
@@ -3637,7 +3637,7 @@
           frK = [...a, ...b].map((x) => [+x.fundingTime, +x.fundingRate]); frT = Date.now(); schedule();
         } catch (e) {}
       }
-      /* the 7-day mean before t: [mean, rank 0-100 against the 365 daily 00:00 means before, last payment] */
+      /* the 7-day mean before t: [mean, rank 0-100 against the 365 daily 00:00 means before, last payment, rank of the neutral 0.01%] */
       let frC = [0, 0, null];
       function frAt(t) {
         if (frC[0] === frT && frC[1] === Math.floor(t / 6e4)) return frC[2];
@@ -3648,7 +3648,8 @@
         const v = m7(t); if (v === null) return null;
         const d0 = dayOf(t), past = []; for (let d = d0 - 364 * 864e5; d <= d0; d += 864e5) { const x = m7(d); if (x !== null) past.push(x); }
         if (past.length < 300) return null;
-        return [v, Math.round(100 * past.filter((x) => x < v).length / past.length), frK.filter((x) => x[0] < t).at(-1)[1]];
+        const rk = (y) => Math.round(100 * past.filter((x) => x < y).length / past.length);
+        return [v, rk(v), frK.filter((x) => x[0] < t).at(-1)[1], rk(1e-4)];
       }
       function setShowFR(v) {
         showFR = !!v;
@@ -8431,9 +8432,9 @@
               g.lineWidth = 7;
               for (let k = 0; k < 100; k += 20) { g.strokeStyle = col(k + 10); g.beginPath(); g.arc(X, Y0, R, an(k), an(k + 20) + 0.02); g.stroke(); }
               const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
-              ray(50, R - 6, R + 6, 2, "#222"); ray(f[1], 0, R + 2, 6, "#fff"); ray(f[1], 0, R + 2, 3, "#222");
+              ray(f[3], R - 7, R + 7, 3, "#e65100"); ray(f[1], 0, R + 2, 6, "#fff"); ray(f[1], 0, R + 2, 3, "#222");
               g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "top"; g.lineJoin = "round";
-              ["funding 7d " + pc(f[0]) + " / 8h", "higher than " + f[1] + "% of the year", "last " + pc(f[2])].forEach((tx, i) => {
+              ["funding 7d " + pc(f[0]) + " / 8h", "higher than " + f[1] + "% of the year", "last " + pc(f[2]) + (f[0] > 1e-4 ? ", longs pushing" : f[0] < 1e-4 ? ", shorts pushing" : "")].forEach((tx, i) => {
                 g.strokeStyle = "#fff"; g.lineWidth = 4; g.fillStyle = col(f[1]); g.strokeText(tx, X + 34, T + 7 + i * 15); g.fillText(tx, X + 34, T + 7 + i * 15);
               });
               g.restore();
