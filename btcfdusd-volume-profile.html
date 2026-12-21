@@ -5531,6 +5531,14 @@
                 i + 1 < geo.length ? geo[i + 1].x : o.x + o.w;
               g.fillRect(o.x, top, xe - o.x, bot - top);
             });
+            /* the clock's half hours go on right of the last candle, a 5m slot each sw */
+            const gZ = geo[geo.length - 1];
+            for (let t = gZ.c.t + 3e5, x = gZ.x + gZ.w; sw > 0 && x < px0;) {
+              const t2 = (Math.floor(t / 18e5) + 1) * 18e5, x2 = x + sw * (t2 - t) / 3e5;
+              g.fillStyle = tpoColor(Math.floor((t % 864e5) / 18e5), 0.08);
+              g.fillRect(x, top, x2 - x, bot - top);
+              t = t2; x = x2;
+            }
             g.restore();
           }
           /*
