@@ -672,6 +672,13 @@
                 OR
               </button
               ><button
+                id="gpTog"
+                class="a"
+                title="GAP: the gap between two US stock sessions. Dark box from the last weekday's 16:00 New York close (Friday's for a Monday) to the next 09:30 open, between the two prices (the 5m candles of this chart). Label: the gap in points. Weekdays only, US holidays not skipped. Drawn once the 09:30 candle opens, never changed after. Click: on / off"
+              >
+                GAP
+              </button
+              ><button
                 id="dtTog"
                 class="a"
                 title="DT: the DR zone trades tested on 2024 - 2026 (drt.js, BTCUSDT prices put in FDUSD), each with stats from the sessions before it only. L = long, weekday stats: buy limit at the pullback depth 70% of sessions reached, stop at the depth 20% reached, target = the extension 70% reached. S1 / S2 = short, stats by weekday and confirmation delay, box colour matching: sell limits at the depths 50% and 30% reached, stop at 20%, half at the extension 70% reached, half at the median. Orders cancelled once 80% of pullbacks were done. Dashed: a limit never filled. Filled: green box entry to target(s), red box entry to stop, from the fill to the exit, with the result per 10 mBTC (stops and 16:00 pay the 0.10% fee)"
@@ -3366,6 +3373,8 @@
         showDR = false,
         /* OR: the break of the 09:30 - 09:35 New York range */
         showOR = true,
+        /* GAP: US session close (16:00 NY) to the next open (09:30 NY) */
+        showGP = true,
         /* M40: price against its 40-day average, 1% margin */
         showM4 = true,
         showDial = true,
@@ -3713,6 +3722,11 @@
         $("dbTog").hidden = !dbLocal;
         $("dbTog").className = showDB ? "a" : "";
         if (dbBox) dbBox.hidden = !showDB;
+      }
+      function setShowGP(v) {
+        showGP = !!v;
+        $("gpTog").className = showGP ? "a" : "";
+        schedule();
       }
       function setShowOR(v) {
         showOR = !!v;
@@ -8480,6 +8494,33 @@
             }
             g.restore();
           }
+          /* GAP: last weekday's 16:00 NY close to the 09:30 open, a dark box between the two prices */
+          if (showGP && cfg.main && !side && geo.length > 1 && k5.length) {
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
+              xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })(),
+              at = (t) => { let i = 0, j = k5.length; while (i < j) { const h = (i + j) >> 1; if (k5[h].t < t) i = h + 1; else j = h; } return k5[i] && k5[i].t === t ? k5[i] : null; };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.font = "11px sans-serif";
+            for (let d = dayOf(gA.c.t); d <= end; d += DAY) {
+              const wd = new Date(d).getUTCDay();
+              if (wd === 0 || wd === 6) continue;
+              const pd = d - (wd === 1 ? 3 : 1) * DAY, tc = nyOpen(pd) + 2.34e7, to = nyOpen(d), a = at(tc - 3e5), b = at(to);
+              if (!a || !b || to > NOW() || to < gA.c.t - DAY) continue;
+              const xa = xO(tc), xb = Math.max(xO(to), xa + 2), ya = Y(a.c), yb = Y(b.o), gp = b.o - a.c;
+              g.fillStyle = "rgba(28,28,26,.2)";
+              g.fillRect(xa, Math.min(ya, yb), xb - xa, Math.max(1, Math.abs(yb - ya)));
+              g.strokeStyle = "rgba(28,28,26,.7)"; g.lineWidth = 1;
+              g.strokeRect(xa, Math.min(ya, yb), xb - xa, Math.max(1, Math.abs(yb - ya)));
+              g.fillStyle = "#1c1c1a"; g.textAlign = "right";
+              g.fillText((gp >= 0 ? "+" : "") + Math.round(gp), xb - 2, gp >= 0 ? Math.min(ya, yb) - 3 : Math.max(ya, yb) + 11);
+            }
+            g.restore();
+          }
           /* OR: the opening range's box, the break, its stop / target zones and exit (orDay, BTCUSDT put in FDUSD by the ratio at 09:35) */
           if (showOR && cfg.main && !side && geo.length > 1 && k5.length) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv, now = NOW(),
@@ -11892,7 +11933,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 95;
+      const DEFAULTS_VER = 96;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -11937,6 +11978,7 @@
           showJV,
           showDR,
           showOR,
+          showGP,
           showM4,
           showDial,
           showQM,
@@ -12109,6 +12151,8 @@
           setShowJV(st.showJV);
         if (st.dv >= 91 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
+        if (st.dv >= 96 && typeof st.showGP === "boolean")
+          setShowGP(st.showGP);
         if (st.dv >= 93 && typeof st.showM4 === "boolean")
           setShowM4(st.showM4);
         if (st.dv >= 94 && typeof st.showDial === "boolean")
@@ -12442,6 +12486,7 @@
       $("dialTog").onclick = () => (setShowDial(!showDial), m4Tick());
       $("qmTog").onclick = () => (setShowQM(!showQM), m4Tick());
       $("orTog").onclick = () => (setShowOR(!showOR), orTick());
+      $("gpTog").onclick = () => setShowGP(!showGP);
       $("dbTog").onclick = () => (setShowDB(!showDB), dbTick());
       setTimeout(() => (setShowDB(showDB), dbTick()), 1500); // once the saved toggles are read
       $("dtTog").onclick = () => setShowDT(!showDT);
