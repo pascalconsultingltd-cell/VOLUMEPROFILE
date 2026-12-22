@@ -587,6 +587,13 @@
                 ZB
               </button
               ><button
+                id="zfTog"
+                class="a"
+                title="ZF, the ZFB zigzag drawn with 6 other settings, like a moving-average ribbon: big candle = body and BTCUSDT volume both over their P percentile of the last W candles. Light = fast, dark = slow: 85% / 50, 90% / 100, 93% / 150, 97% / 150, 98% / 300, 98.5% / 500 (the ZFB itself is 95% / 150). Same rules as the ZFB, a leg is fixed at a closed candle and never changes; the open leg dashed"
+              >
+                ZF
+              </button
+              ><button
                 id="vwTog"
                 class="a"
                 title="VW: the day's VWAP from 00:00 UTC, BTCUSDT's in FDUSD: each closed 5m candle's (h + l + c) / 3 on BTCUSDT x its BTCFDUSD close / BTCUSDT close, weighted by the BTCUSDT volume; a point at each 5m close, never changed after"
@@ -3373,6 +3380,8 @@
         showNT = false,
         /* ZB: the time bells' zigzag */
         showZB = true,
+        /* ZF: the ZFB zigzag with other settings (ribbon) */
+        showZF = true,
         /* VW: the day's VWAP (BTCUSDT in FDUSD) */
         showVW = true,
         /* V2: the day's VWAP blended with yesterday's final one */
@@ -3838,6 +3847,11 @@
       function setShowBP(v) {
         showBP = !!v;
         $("bpTog").className = showBP ? "a" : "";
+        schedule();
+      }
+      function setShowZF(v) {
+        showZF = !!v;
+        $("zfTog").className = showZF ? "a" : "";
         schedule();
       }
       function setShowZB(v) {
@@ -8098,6 +8112,22 @@
               g.strokeStyle = z.low ? "rgb(0,121,107)" : "rgb(198,40,40)";
               g.beginPath(); g.moveTo(xS(z.t), Y(z.p)); g.lineTo(px0, Y(z.p)); g.stroke();
             });
+            /* ZF: the ribbon under the ZFB, light (fast) to dark (slow) */
+            if (showZF && !RPL && !!pass === und) zfPiv(arr).forEach(({ piv: zp, W }, j) => {
+              const wm = arr[Math.min(arr.length - 1, 3 * W)].t;
+              g.strokeStyle = ZF_COL[j];
+              g.lineWidth = 1.5;
+              g.globalAlpha = 0.9;
+              zp.forEach((z, i) => {
+                if (!i) return;
+                const a = zp[i - 1], xa = xOf(a), xb = xOf(z);
+                if (xb < x0 || xa > px0 || a.c.t < wm) return;
+                g.setLineDash(i === zp.length - 1 ? [6, 4] : []);
+                g.beginPath(); g.moveTo(xa, Y(a.p)); g.lineTo(xb, Y(z.p)); g.stroke();
+              });
+              g.globalAlpha = 1;
+            });
+            g.setLineDash([]);
             g.lineWidth = 2;
             piv.forEach((z, i) => {
               if (!i) return;
@@ -11592,6 +11622,53 @@
           zfbC = { key, T, piv: piv.map((o) => ({ ...o })) };
           return piv;
         }
+        /* ZF: the ZFB's rules with big = body and volume over their P
+           percentile of the last W twins (sorted windows, one pass) */
+        const ZF_SET = [[0.85, 50], [0.9, 100], [0.93, 150], [0.97, 150], [0.98, 300], [0.985, 500]],
+          ZF_COL = ["#d1c4e9", "#b39ddb", "#9575cd", "#7e57c2", "#5e35b1", "#311b92"];
+        let zfC = null;
+        function zfPiv(arr) {
+          const T = twin(arr), five = T === k5, z = arr[arr.length - 1],
+            key = [arr.length, arr[0] && arr[0].t, z && z.t, z && z.o, z && z.h, z && z.l, z && z.c,
+              uv5.size, volDays.size, volN].join();
+          if (zfC && zfC.key === key && zfC.T === T) return zfC.out;
+          const ins = (w, x) => { let a = 0, b = w.length; while (a < b) { const m = (a + b) >> 1; if (w[m] < x) a = m + 1; else b = m; } return a; };
+          const out = ZF_SET.map(([P, W]) => {
+            const piv = [], bw = [], vw = [], bq = [], vq = [], r = Math.ceil(P * W) - 1;
+            let dn = null, ht = 0, seen = false, ext = 0, at = null;
+            const pv = (low, p, q) => ({ low, c: q.fd || q, p: q.fd ? (low ? q.fd.l : q.fd.h) : p });
+            for (let k = 0; k < T.length; k++) {
+              const q = T[k];
+              if (!okC(q)) continue;
+              const live = k === T.length - 1, u = uOf(q, five), b = Math.abs(q.c - q.o);
+              let big = false;
+              /* no BTCUSDT volume yet: not big, out of the window */
+              if (!live && u !== undefined) {
+                bw.splice(ins(bw, b), 0, b); vw.splice(ins(vw, u), 0, u); bq.push(b); vq.push(u);
+                if (bq.length > W) { bw.splice(ins(bw, bq.shift()), 1); vw.splice(ins(vw, vq.shift()), 1); }
+                big = bq.length === W && q.c !== q.o && b > bw[r] && u > vw[r];
+              }
+              const way = q.c < q.o;
+              if (dn === null) {
+                dn = way; ext = dn ? q.l : q.h; at = q;
+                ht = volOfDay(dayOf(q.t)) || volN;
+                piv.push(pv(!dn, dn ? q.h : q.l, q));
+              }
+              if (dn ? q.l < ext : q.h > ext) { ext = dn ? q.l : q.h; at = q; }
+              if (big) {
+                seen = true; ht = q.h - q.l;
+                if (way !== dn) { piv.push(pv(dn, ext, at)); dn = way; ext = dn ? q.l : q.h; at = q; }
+              } else if (!seen) ht = volOfDay(dayOf(q.t)) || volN;
+              if (!big && !live && (dn ? q.c > ext + ht : q.c < ext - ht)) {
+                piv.push(pv(dn, ext, at)); dn = !dn; ext = dn ? q.l : q.h; at = q;
+              }
+            }
+            if (dn !== null) piv.push(pv(dn, ext, at));
+            return { piv, W };
+          });
+          zfC = { key, T, out };
+          return out;
+        }
         /*
          * SZ: sub-zigzags on BTCUSDT 1s closes (prices to FDUSD by
          * the previous 5m's ratio) in the last finished ZFB leg and
@@ -12070,7 +12147,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 98;
+      const DEFAULTS_VER = 99;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12104,6 +12181,7 @@
           showBX,
           showB2,
           showCU,
+          showZF,
           showNT,
           showFL,
           showZB,
@@ -12264,6 +12342,8 @@
           setShowB2(st.showB2);
         if (st.dv >= 98 && typeof st.showCU === "boolean")
           setShowCU(st.showCU);
+        if (st.dv >= 99 && typeof st.showZF === "boolean")
+          setShowZF(st.showZF);
         if (st.dv >= 74 && typeof st.showNT === "boolean")
           setShowNT(st.showNT);
         if (st.dv >= 75 && typeof st.showFL === "boolean")
@@ -12615,6 +12695,7 @@
       $("swTog").onclick = () => setShowSW(!showSW);
       $("b2Tog").onclick = () => setShowB2(!showB2);
       $("cuTog").onclick = () => setShowCU(!showCU);
+      $("zfTog").onclick = () => setShowZF(!showZF);
       $("ntTog").onclick = () => setShowNT(!showNT);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
