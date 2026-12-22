@@ -8990,7 +8990,7 @@
               g.restore();
             }
           }
-          /* GW: each hour's call wall (red), put wall (green), zero gamma (dashed grey), from that hour to the next, labelled at the last */
+          /* GW: each hour's call wall (red), put wall (green), zero gamma (dashed grey), from that hour to the next, the latest on to the right edge, labelled there */
           if (showGW && cfg.main && !side && geo.length && gwRows.length) {
             const st = geo.length > 1 ? geo[1].x - geo[0].x : sw, iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5;
             const X = (t) => geo[0].x + geo[0].w / 2 + ((t - geo[0].c.t) / iv) * st;
@@ -8999,12 +8999,12 @@
               g.strokeStyle = g.fillStyle = cl; g.setLineDash(k === 3 ? [6, 4] : []); g.beginPath();
               gwRows.forEach((r, i) => {
                 if (!(r[k] > 0)) return;
-                const y = Y(r[k]), xa = X(r[0] * 1e3), xb = X(i + 1 < gwRows.length ? gwRows[i + 1][0] * 1e3 : NOW());
+                const y = Y(r[k]), xa = X(r[0] * 1e3), xb = i + 1 < gwRows.length ? X(gwRows[i + 1][0] * 1e3) : px0;  // the latest runs to the right edge
                 g.moveTo(xa, y); g.lineTo(xb, y);
               });
               g.stroke();
               const r = gwRows[gwRows.length - 1];
-              if (r[k] > 0) g.fillText(nm + " " + r[k], Math.min(X(NOW()), px0 - 70) + 4, Y(r[k]) - 3);
+              if (r[k] > 0) g.fillText(nm + " " + r[k], px0 - 70, Y(r[k]) - 5);
             });
             g.setLineDash([]); g.restore();
           }
