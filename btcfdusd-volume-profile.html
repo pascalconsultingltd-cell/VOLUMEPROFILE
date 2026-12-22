@@ -592,6 +592,13 @@
                 GZ
               </button
               ><button
+                id="zkTog"
+                class="a"
+                title="ZK: a point at each ZFB pivot break (a close above the latest known zigzag high = up break, below the latest low = down break), at that close, joined by a blue dashed line. Known at that close, never changed after"
+              >
+                ZK
+              </button
+              ><button
                 id="zbTog"
                 title="ZB, the time bells' zigzag: a run of up bells (green) ends at its highest high, a run of down bells (black) at its lowest low. A turn is fixed once the other way's bell is known (90 min after its start) and never changes; the leg still running is dashed"
               >
@@ -3869,6 +3876,12 @@
       function setShowGZ(v) {
         showGZ = !!v;
         $("gzTog").className = showGZ ? "a" : "";
+        schedule();
+      }
+      let showZK = true;
+      function setShowZK(v) {
+        showZK = !!v;
+        $("zkTog").className = showZK ? "a" : "";
         schedule();
       }
       function setShowNT(v) {
@@ -8901,6 +8914,27 @@
             }
             g.restore();
           }
+          /* ZK: each ZFB pivot break's close, joined by a blue dashed line (VWAP's width) */
+          if (showZK && cfg.main && !side && geo.length && arr.length) {
+            const pv = zfbPiv(arr).filter((q) => q.kn != null).sort((a, b) => a.kn - b.kn), at = new Map(geo.map((o) => [o.c.t, o])), pts = [];
+            let ph = Infinity, pl = -Infinity, b = 0, j = 0;
+            for (const c of arr) {
+              if (c.t + ibIv > NOW() + 1e3) break;
+              while (j < pv.length && pv[j].kn <= c.t) { if (pv[j].low) pl = pv[j].p; else ph = pv[j].p; j++; }
+              const nb = c.c > ph && b !== 1 ? 1 : c.c < pl && b !== -1 ? -1 : 0;
+              if (!nb) continue;
+              b = nb;
+              const o = at.get(c.t);
+              if (o) pts.push([o.x + o.w / 2, Y(c.c)]);
+            }
+            if (pts.length) {
+              g.save(); g.beginPath(); g.rect(x0, top, px0 - x0, bot - top); g.clip();
+              g.strokeStyle = g.fillStyle = "#1565c0"; g.lineWidth = 2; g.setLineDash([6, 4]);
+              g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.setLineDash([]);
+              pts.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); });
+              g.restore();
+            }
+          }
           /* GZ: after a ZFB pivot break, the first IB-green close (u < 1/3): a triangle its way */
           if (showGZ && cfg.main && !side && geo.length && arr.length) {
             const pv = zfbPiv(arr).filter((q) => q.kn != null).sort((a, b) => a.kn - b.kn), at = new Map(geo.map((o) => [o.c.t, o]));
@@ -12214,7 +12248,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 102;
+      const DEFAULTS_VER = 103;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12252,6 +12286,7 @@
           showNT,
           showIB,
           showGZ,
+          showZK,
           showFL,
           showZB,
           showVW,
@@ -12419,6 +12454,8 @@
           setShowIB(st.showIB);
         if (st.dv >= 102 && typeof st.showGZ === "boolean")
           setShowGZ(st.showGZ);
+        if (st.dv >= 103 && typeof st.showZK === "boolean")
+          setShowZK(st.showZK);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
         if (st.dv >= 100 && typeof st.showZB === "boolean")
@@ -12772,6 +12809,7 @@
       $("ntTog").onclick = () => setShowNT(!showNT);
       $("ibTog").onclick = () => setShowIB(!showIB);
       $("gzTog").onclick = () => setShowGZ(!showGZ);
+      $("zkTog").onclick = () => setShowZK(!showZK);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
