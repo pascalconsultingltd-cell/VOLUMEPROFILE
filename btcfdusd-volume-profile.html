@@ -553,14 +553,12 @@
               </button
               ><button
                 id="bxTog"
-                class="a"
                 title="Bell boxes: the VP's numbered bells on the chart, one box per visit: each run of 30-min periods that traded in its value area; its price - 1.96 sigma to + 1.96 sigma, with a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells dashed"
               >
                 BX
               </button
               ><button
                 id="b2Tog"
-                class="a"
                 title="B2, time bells (in place of BX's boxes): the day cut in time, one bell after the other. A bell lasts while each half hour's mean price (by volume) stays in its box (its mean so far +- 1.96 sigma); 3 half hours in a row out on the same side = a new bell from the first of them, so known 90 min after its start. Green: above the bell before it, black: under. Thick line = its mean, dotted = its value area (+- 1.036 sigma); dashed = still open. A closed bell never changes. Off: BX's own boxes"
               >
                 B2
@@ -575,20 +573,18 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a triangle in its colour (up on green) where it was known live (90 min after its start); the open bell's right side dashed. No session colours, vol step lines or zigzag; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a triangle in its colour (up on green) where it was known live (90 min after its start); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
               ><button
                 id="zbTog"
-                class="a"
                 title="ZB, the time bells' zigzag: a run of up bells (green) ends at its highest high, a run of down bells (black) at its lowest low. A turn is fixed once the other way's bell is known (90 min after its start) and never changes; the leg still running is dashed"
               >
                 ZB
               </button
               ><button
                 id="zfTog"
-                class="a"
                 title="ZF, the ZFB zigzag drawn with 6 other settings, like a moving-average ribbon: big candle = body and BTCUSDT volume both over their P percentile of the last W candles. Light = fast, dark = slow: 85% / 50, 90% / 100, 93% / 150, 97% / 150, 98% / 300, 98.5% / 500 (the ZFB itself is 95% / 150). Same rules as the ZFB, a leg is fixed at a closed candle and never changes; the open leg dashed"
               >
                 ZF
@@ -609,14 +605,12 @@
               </button
               ><button
                 id="czTog"
-                class="a"
                 title="CZ: coils, fast but going nowhere (BTCUSDT 1s closes): at a minute's end, the last 10 minutes' path (the sum of the 1s moves) in the top 10% of its UTC hour (in the day's vol) and their net move under 4% of it; one per 30 min. Box = those 10 minutes, low to high (to FDUSD by the 5m candle), not drawn; a black triangle at the first closed candle of the chart closing out of it (up over, down under), and one at the first closing out on the other side after that if it turns (2 at most, until the next coil starts). The direction out of them was a coin over 2024-26 (box break, taker flow, last minute: 48-53%), but a 1 vol move followed 97% of them. Fixed at the minute, never changed after"
               >
                 CZ
               </button
               ><button
                 id="vxTog"
-                class="a"
                 title="VX: V2 extremes. A closed 5m candle whose high (over V2) or low (under) is 3.49 vols or more from V2 (yesterday's final VWAP blended into the day's VWAP, as the V2 line; 3.49 = 90% of the 5m closes, 2024-26, at any hour), the first of its cluster (none on that side in the hour before), then each candle of the cluster further from V2 than its last point (a smaller %): an orange triangle over the candle (high over V2) or under it (low under), with the share of the 1m touches (2024-26) as far from V2 as the candle's high (over) or low (under), or further (vwap-dist.html, V2, beyond). No point on a day whose day before is not all loaded. Fixed at the close, never changed after. Alert: the two VX triangles at the top right of the chart (up = over the VWAP, down = under)"
               >
                 VX
@@ -644,7 +638,6 @@
               </button
               ><button
                 id="drTog"
-                class="a"
                 title="DR: the 09:30 - 10:30 New York range on BTCUSDT 5m candles (as the stats; put in FDUSD by the ratio at 10:30), Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (the hour's lowest and highest 5m close; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday in the TRUE sessions (the other side held; about 120 each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), blue ladder = the usual give-back under the extreme since the confirmation (25 - 75%, median dashed; it steps with each new extreme, to the time 75% of give-backs were done), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
               >
                 DR
@@ -659,7 +652,6 @@
               </button
               ><button
                 id="m4Tog"
-                class="a"
                 title="M40: BTCUSDT against its 40-day average (the mean of the last 960 hourly closes), drawn as a red line (it never moves the price scale) and read at each hourly close: a big green triangle under the candle when the close goes more than 1% over the average, a big red one over it when it goes more than 1% under; between the two the side stays. Closed hours only, never changed after"
               >
                 M40
@@ -694,35 +686,30 @@
               </button
               ><button
                 id="gpTog"
-                class="a"
                 title="GAP: the gap between two US stock sessions. Dark box from the last weekday's 16:00 New York close (Friday's for a Monday) to the next 09:30 open, between the two prices (the 5m candles of this chart). Label: the gap in points. Weekdays only, US holidays not skipped. Drawn once the 09:30 candle opens, never changed after. Click: on / off"
               >
                 GAP
               </button
               ><button
                 id="dtTog"
-                class="a"
                 title="DT: the DR zone trades tested on 2024 - 2026 (drt.js, BTCUSDT prices put in FDUSD), each with stats from the sessions before it only. L = long, weekday stats: buy limit at the pullback depth 70% of sessions reached, stop at the depth 20% reached, target = the extension 70% reached. S1 / S2 = short, stats by weekday and confirmation delay, box colour matching: sell limits at the depths 50% and 30% reached, stop at 20%, half at the extension 70% reached, half at the median. Orders cancelled once 80% of pullbacks were done. Dashed: a limit never filled. Filled: green box entry to target(s), red box entry to stop, from the fill to the exit, with the result per 10 mBTC (stops and 16:00 pay the 0.10% fee)"
               >
                 DT
               </button
               ><button
                 id="bpTog"
-                class="a"
                 title="BP: each finished day's bell with the most volume in the VP (the volume of the rows nearest it, 3 sigma); its POC drawn from the next day's start until a 5m candle touches it (the line ends there; touched on its first day: to that day's end), still running to the last candle when untouched. Older days from bp.js (worked out offline, since 2024)"
               >
                 BP
               </button
               ><button
                 id="phTog"
-                class="a"
                 title="PH: the BP lines still untouched, as a profile on the right of the main chart: each row (a tenth of today's vol) as long as the days its lines have waited, bar length the log of the days (the longest in view 40% of the chart), the count at its left"
               >
                 PH
               </button
               ><button
                 id="pcTog"
-                class="a"
                 title="PC: with PH, the BP lines touched in the time on screen too, dashed, left of the untouched bar: the days each waited before its touch (grey count)"
               >
                 PC
@@ -810,7 +797,6 @@
                   </button>
                   <button
                     id="flTog"
-                    class="a"
                     title="FL: the fills of fills.js on the main chart, each at its time and price: buys a green dot, sells a red one, bigger for bigger sizes"
                   >
                     FL
@@ -3377,11 +3363,11 @@
         /* CU: the time bells cut by 5m sums (sooner) */
         showCU = true,
         /* NT: the main chart's neat view */
-        showNT = false,
+        showNT = true,
         /* ZB: the time bells' zigzag */
-        showZB = true,
+        showZB = false,
         /* ZF: the ZFB zigzag with other settings (ribbon) */
-        showZF = true,
+        showZF = false,
         /* VW: the day's VWAP (BTCUSDT in FDUSD) */
         showVW = true,
         /* V2: the day's VWAP blended with yesterday's final one */
@@ -3389,7 +3375,7 @@
         /* CZ: coils (fast and choppy 10 minutes) */
         showCZ = false,
         /* VX: closes in the outer 10% of the distance from the VWAP */
-        showVX = true,
+        showVX = false,
         /* JP: Lee-Mykland jumps on BTCUSDT 1m */
         showJP = true,
         /* SJ: SVCJ jumps on BTCUSDT 1h, a red dot at the hour's close */
@@ -3399,9 +3385,9 @@
         /* OR: the break of the 09:30 - 09:35 New York range */
         showOR = true,
         /* GAP: US session close (16:00 NY) to the next open (09:30 NY) */
-        showGP = true,
+        showGP = false,
         /* M40: price against its 40-day average, 1% margin */
-        showM4 = true,
+        showM4 = false,
         showDial = true,
         showQM = true,
         /* FR: futures funding, 7-day mean ranked against its past year */
@@ -8026,7 +8012,8 @@
              and see-through under them); pass 0: all the rest, and
              the legs in the other types */
           const zfb = (ha, pass) => {
-            const und = mode === "std",
+            /* NT: the legs over its plain bars, drawn with the rest */
+            const und = mode === "std" && !neat,
               piv = zfbPiv(arr),
               where = new Map(geo.map((o) => [o.c, o])),
               nP = piv.length;
@@ -12147,7 +12134,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 99;
+      const DEFAULTS_VER = 100;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12298,7 +12285,7 @@
         if (st.dv >= 53 && typeof st.showPB === "boolean")
           setShowPB(st.showPB);
         /* BX: on by default since version 60 */
-        if (st.dv >= 60 && typeof st.showBX === "boolean")
+        if (st.dv >= 100 && typeof st.showBX === "boolean")
           setShowBX(st.showBX);
         /* BZ: off by default since version 53 */
         if (st.dv >= 53 && typeof st.showBZ === "boolean")
@@ -12338,43 +12325,43 @@
           setShowRL(st.showRL);
         if (st.dv >= 70 && typeof st.showSW === "boolean")
           setShowSW(st.showSW);
-        if (st.dv >= 73 && typeof st.showB2 === "boolean")
+        if (st.dv >= 100 && typeof st.showB2 === "boolean")
           setShowB2(st.showB2);
         if (st.dv >= 98 && typeof st.showCU === "boolean")
           setShowCU(st.showCU);
-        if (st.dv >= 99 && typeof st.showZF === "boolean")
+        if (st.dv >= 100 && typeof st.showZF === "boolean")
           setShowZF(st.showZF);
-        if (st.dv >= 74 && typeof st.showNT === "boolean")
+        if (st.dv >= 100 && typeof st.showNT === "boolean")
           setShowNT(st.showNT);
-        if (st.dv >= 75 && typeof st.showFL === "boolean")
+        if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
-        if (st.dv >= 76 && typeof st.showZB === "boolean")
+        if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
-        if (st.dv >= 77 && typeof st.showBP === "boolean")
+        if (st.dv >= 100 && typeof st.showBP === "boolean")
           setShowBP(st.showBP);
-        if (st.dv >= 78 && typeof st.showPH === "boolean")
+        if (st.dv >= 100 && typeof st.showPH === "boolean")
           setShowPH(st.showPH);
-        if (st.dv >= 79 && typeof st.showPC === "boolean")
+        if (st.dv >= 100 && typeof st.showPC === "boolean")
           setShowPC(st.showPC);
-        if (st.dv >= 80 && typeof st.showVW === "boolean")
+        if (st.dv >= 100 && typeof st.showVW === "boolean")
           setShowVW(st.showVW);
-        if (st.dv >= 86 && typeof st.showV2 === "boolean")
+        if (st.dv >= 100 && typeof st.showV2 === "boolean")
           setShowV2(st.showV2);
-        if (st.dv >= 87 && typeof st.showCZ === "boolean")
+        if (st.dv >= 100 && typeof st.showCZ === "boolean")
           setShowCZ(st.showCZ);
-        if (st.dv >= 85 && typeof st.showVX === "boolean")
+        if (st.dv >= 100 && typeof st.showVX === "boolean")
           setShowVX(st.showVX);
-        if (st.dv >= 81 && typeof st.showJP === "boolean")
+        if (st.dv >= 100 && typeof st.showJP === "boolean")
           setShowJP(st.showJP);
-        if (st.dv >= 89 && typeof st.showSJ === "boolean")
+        if (st.dv >= 100 && typeof st.showSJ === "boolean")
           setShowSJ(st.showSJ);
         if (st.dv >= 90 && typeof st.showJV === "boolean")
           setShowJV(st.showJV);
-        if (st.dv >= 91 && typeof st.showOR === "boolean")
+        if (st.dv >= 100 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
-        if (st.dv >= 96 && typeof st.showGP === "boolean")
+        if (st.dv >= 100 && typeof st.showGP === "boolean")
           setShowGP(st.showGP);
-        if (st.dv >= 93 && typeof st.showM4 === "boolean")
+        if (st.dv >= 100 && typeof st.showM4 === "boolean")
           setShowM4(st.showM4);
         if (st.dv >= 94 && typeof st.showDial === "boolean")
           setShowDial(st.showDial);
@@ -12385,9 +12372,9 @@
         if (st.dv >= 92 && typeof st.showDB === "boolean")
           setShowDB(st.showDB);
         if (Array.isArray(st.dbPos) && st.dbPos.every(Number.isFinite)) dbPos = st.dbPos;
-        if (st.dv >= 83 && typeof st.showDR === "boolean")
+        if (st.dv >= 100 && typeof st.showDR === "boolean")
           setShowDR(st.showDR);
-        if (st.dv >= 84 && typeof st.showDT === "boolean")
+        if (st.dv >= 100 && typeof st.showDT === "boolean")
           setShowDT(st.showDT);
         Object.entries(st.paneH || {}).forEach(([id, h]) => {
           if ($(id) && h >= 40 && h <= 500) $(id).style.height = h + "px";
