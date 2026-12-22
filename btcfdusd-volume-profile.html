@@ -566,6 +566,13 @@
                 B2
               </button
               ><button
+                id="cuTog"
+                class="a"
+                title="CU, the time bells cut sooner (B2, NT, ZB and JV use them while on): on each closed 5m candle, its mean price ((h + l + c) / 3) against the open bell's centre (the mean by BTCUSDT volume of its candles, leaving out those still being judged), in day vols; two running sums, up and down, each adding that gap less 2 and kept at 0 or more. One reaching 2 = a new bell, from the candle after that sum was last 0, known at that close (its triangle); both sums back to 0. A day starts a new bell. A closed bell never changes. Off: B2's half-hour rule"
+              >
+                CU
+              </button
+              ><button
                 id="ntTog"
                 class="a"
                 title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a triangle in its colour (up on green) where it was known live (90 min after its start); the open bell's right side dashed. No session colours, vol step lines or zigzag; your drawings, orders and the other toggles' marks stay"
@@ -3360,6 +3367,8 @@
       let showBX = false,
         /* B2: the time bells, in place of BX's boxes */
         showB2 = false,
+        /* CU: the time bells cut by 5m sums (sooner) */
+        showCU = true,
         /* NT: the main chart's neat view */
         showNT = false,
         /* ZB: the time bells' zigzag */
@@ -3466,7 +3475,7 @@
       function jvBuild() {
         const ks = [...uk5.keys()].filter((t) => t + 3e5 <= Date.now()).sort((a, b) => a - b),
           st = window.JP || [], t9 = st.length ? st[st.length - 1][0] : 0, jp = st.concat(jpLive.filter((q) => q[0] > t9)),
-          sig = ks.length + "|" + ks[ks.length - 1] + "|" + volDays.size + "|" + volN + "|" + jp.length + "|" + tbC.size + "|" + usdtM.length;
+          sig = ks.length + "|" + ks[ks.length - 1] + "|" + volDays.size + "|" + volN + "|" + jp.length + "|" + tbC.size + "|" + showCU + "|" + usdtM.length;
         if (sig === jvSig) return;
         jvSig = sig;
         jvM.clear();
@@ -3841,6 +3850,11 @@
         $("ntTog").className = showNT ? "a" : "";
         schedule();
       }
+      function setShowCU(v) {
+        showCU = !!v;
+        $("cuTog").className = showCU ? "a" : "";
+        schedule();
+      }
       function setShowB2(v) {
         showB2 = !!v;
         $("b2Tog").className = showB2 ? "a" : "";
@@ -3858,6 +3872,7 @@
          hours done }; the last is the open one (its end: so far) */
       const tbC = new Map();
       function timeBells(dS) {
+        if (showCU) return timeBellsCU(dS);
         const H = 1800000, now = NOW(), vf = volOfDay(dS),
           n = Math.min(48, Math.floor((now - dS) / H)), e = tbC.get(dS);
         if (e && e.n === n) return e;
@@ -3929,6 +3944,61 @@
           r.lv.push([P[i][0] + H, mu(a, i + 1 - q)]);
         }
         tbC.set(dS, r);
+        return r;
+      }
+      /* CU: the time bells by two running sums on closed 5m candles (see the CU button); same result shape as
+         timeBells, each bell with the time it is known as a 5th item; lv: the open bell's centre at each 5m close */
+      function timeBellsCU(dS) {
+        const M = 3e5, now = NOW(), vf = volOfDay(dS), n = Math.min(288, Math.floor((now - dS) / M)), e = tbC.get("c" + dS);
+        if (e && e.n === n) return e;
+        if (!(vf > 0) || n < 1 || !k5.length || k5[0].t > dS) return null;
+        const U = usdtM;
+        if (!U.length || U[0][0] > dS) return loadUsdtM(), null;
+        const uE = U[U.length - 1][0] + 60000, T = [], X = [], W = [], tE = dS + n * M;
+        const at = (a, f) => {
+          let i = 0, j = a.length;
+          while (i < j) { const m = (i + j) >> 1; if (f(a[m]) < dS) i = m + 1; else j = m; }
+          return i;
+        };
+        let k = at(k5, (c) => c.t), u = at(U, (q) => q[0]);
+        for (; k < k5.length && k5[k].t < tE; k++) {
+          const c = k5[k];
+          if (uE < c.t + M) { loadUsdtM(); break; }
+          let q = 0;
+          for (; u < U.length && U[u][0] < c.t + M; u++) if (U[u][0] >= c.t) q += U[u][3];
+          if (![c.h, c.l, c.c].every(Number.isFinite)) continue;
+          T.push(c.t); X.push((c.h + c.l + c.c) / 3 / vf); W.push(q + 1e-9);
+        }
+        if (!X.length) return null;
+        /* prefix sums: the centre of candles a to b - 1 */
+        const SW = [0], SX = [0];
+        for (let i = 0; i < X.length; i++) SW.push(SW[i] + W[i]), SX.push(SX[i] + X[i] * W[i]);
+        const mu = (a, b) => (SX[b] - SX[a]) / (SW[b] - SW[a]), K = 2, Hh = 2, C = [[0, 0]], lv = [[T[0] + M, X[0] * vf]];
+        let a = 0, sp = 0, sn = 0, zp = 1, zn = 1;
+        for (let i = 1; i < X.length; i++) {
+          const j = Math.max(a + 1, sp > 0 || sn > 0 ? Math.min(zp, zn) : i), d = X[i] - mu(a, j);
+          sp = Math.max(0, sp + d - K);
+          sn = Math.max(0, sn - d - K);
+          if (sp === 0) zp = i + 1;
+          if (sn === 0) zn = i + 1;
+          if (sp >= Hh || sn >= Hh) {
+            a = sp >= Hh ? zp : zn;
+            C.push([a, i]);
+            sp = sn = 0;
+            zp = zn = i + 1;
+          }
+          lv.push([T[i] + M, mu(a, Math.max(a + 1, sp > 0 || sn > 0 ? Math.min(zp, zn) : i + 1)) * vf]);
+        }
+        const y = timeBellsLast(dS), wt = sp > 0 || sn > 0 ? Math.min(zp, zn) : X.length;
+        let p0 = y;
+        const z = C.map(([a, bn], j) => {
+            const b = j + 1 < C.length ? C[j + 1][0] : Math.max(a + 1, wt), p = mu(a, b) * vf,
+              r = [T[a], T[b - 1] + M, p, p0 == null ? 0 : p >= p0 ? 1 : -1, j ? T[bn] + M : T[a]];
+            p0 = p;
+            return r;
+          }),
+          r = { z, n: T[T.length - 1] + M === tE && y != null ? n : -1, lv };
+        tbC.set("c" + dS, r);
         return r;
       }
       /* the day before's last time bell, null: not loaded */
@@ -7874,7 +7944,7 @@
                 : xAt(t);
             /* none past the last candle shown (dragged back) */
             if (neat) g.beginPath(), g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top), g.clip();
-            const nice1 = (i, a, b, p, m, open, sg) => {
+            const nice1 = (i, a, b, p, m, open, sg, kn = a + 54e5) => {
               const xa = xO(a), xb = xO(Math.min(b, NOW())), q = 1.96 * sg,
                 y2 = Y(p + q), y3 = Y(p - q), yP = Math.round(Y(p)) + 0.5,
                 wB = sw * Math.min(0.45 * (b - a), 648e4) / iv,
@@ -7908,16 +7978,16 @@
               g.stroke();
               g.font = "bold 17px system-ui,sans-serif";
               g.fillText(i + 1, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
-              /* known at the 3rd half hour's close; a day's first: at once */
-              if (i && a + 54e5 >= gA.c.t && a + 54e5 <= gZ.c.t + iv) tris.push([xAt(a + 54e5), yP, col, m > 0 ? -1 : 1]);
+              /* known at the 3rd half hour's close (CU: its own time); a day's first: at once */
+              if (i && kn >= gA.c.t && kn <= gZ.c.t + iv) tris.push([xAt(kn), yP, col, m > 0 ? -1 : 1]);
             }, tris = [];
             if (neat || showB2)
               for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
                 const e = timeBells(d);
-                if (e) e.z.forEach(([a, b, p, m], i) => {
+                if (e) e.z.forEach(([a, b, p, m, kn], i) => {
                   const op = i === e.z.length - 1 && d + DAY > NOW(),
                     sg = volOfDay(d) / 1.2816;
-                  if (neat) nice1(i, a, b, p, m, op, sg);
+                  if (neat) nice1(i, a, b, p, m, op, sg, kn);
                   else box(i, a, b, p, m, op ? -1 : 1, sg);
                 });
               }
@@ -12000,7 +12070,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 97;
+      const DEFAULTS_VER = 98;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12033,6 +12103,7 @@
           showPB,
           showBX,
           showB2,
+          showCU,
           showNT,
           showFL,
           showZB,
@@ -12191,6 +12262,8 @@
           setShowSW(st.showSW);
         if (st.dv >= 73 && typeof st.showB2 === "boolean")
           setShowB2(st.showB2);
+        if (st.dv >= 98 && typeof st.showCU === "boolean")
+          setShowCU(st.showCU);
         if (st.dv >= 74 && typeof st.showNT === "boolean")
           setShowNT(st.showNT);
         if (st.dv >= 75 && typeof st.showFL === "boolean")
@@ -12541,6 +12614,7 @@
       $("rlTog").onclick = () => setShowRL(!showRL);
       $("swTog").onclick = () => setShowSW(!showSW);
       $("b2Tog").onclick = () => setShowB2(!showB2);
+      $("cuTog").onclick = () => setShowCU(!showCU);
       $("ntTog").onclick = () => setShowNT(!showNT);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
