@@ -8574,7 +8574,7 @@
               for (let q = 0; q < 100; q += 5) { g.strokeStyle = col(q + 2.5); g.beginPath(); g.arc(X, Y0, R, an(q), an(q + 5) + 0.02); g.stroke(); }
               const ray = (q, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(q)), Y0 + a * Math.sin(an(q))); g.lineTo(X + b * Math.cos(an(q)), Y0 + b * Math.sin(an(q))); g.stroke(); };
               ray(60, R - 3, R + 3, 1, "#222"); ray(v, 0, R + 1, 3, "#fff"); ray(v, 0, R + 1, 1.5, col(v));
-              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(v); g.fillText("T", X, Y0 + 2); g.textAlign = "left";
+              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(v); g.fillText("T", X, Y0 + 2); g.font = "8px ui-monospace,Menlo,monospace"; g.fillText(String(v), X, Y0 + 11);  /* its figure under it */ g.textAlign = "left";
               /* on hover: the dial, 7 days ago, the day's share to hold (the dial at 00:00 UTC; none until that close is in) and the day before's */
               const d0 = dayOf(NOW()), lh = loudAt(d0), ly = loudAt(d0 - 864e5), h = lh ? 50 : dialAt(d0), y = ly ? 50 : dialAt(d0 - 864e5);
               gHit.push({ x: X, y: Y0 - 4, tx: "trend dial " + v + " of 100" + (w === null ? "" : ", 7 days ago " + w) +
@@ -8615,7 +8615,7 @@
               for (const z of [1, 0]) { g.strokeStyle = col(z); g.beginPath(); g.arc(X, Y0, R, an(z ? 0 : 0.5), an(z ? 0.5 : 1)); g.stroke(); }
               const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
               ray(0.5, R - 3, R + 3, 1, "#222"); ray(p, 0, R + 1, 3, "#fff"); ray(p, 0, R + 1, 1.5, col(p < 0.5 ? 1 : 0));
-              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(q[1]); g.fillText("L", X, Y0 + 2); g.textAlign = "left";
+              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(q[1]); g.fillText("L", X, Y0 + 2); g.font = "8px ui-monospace,Menlo,monospace"; g.fillText(String((q[2] * 100).toFixed(2)), X, Y0 + 11);  /* its figure under it */ g.textAlign = "left";
               /* on hover: the state, since when, the hourly vol now and the quiet limit */
               gHit.push({ x: X, y: Y0 - 4, tx: (q[1] ? "QUIET market" : "LOUD market") + (since ? " since " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "") +
                 ", volatility " + (q[2] * 100).toFixed(2) + "% an hour, quiet under " + (q[3] * 100).toFixed(2) + "%" });
@@ -8634,7 +8634,7 @@
               for (let k = 0; k < 100; k += 20) { g.strokeStyle = col(k + 10); g.beginPath(); g.arc(X, Y0, R, an(k), an(k + 20) + 0.02); g.stroke(); }
               const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
               ray(f[3], R - 3, R + 3, 1.5, "#e65100"); ray(f[1], 0, R + 1, 3, "#fff"); ray(f[1], 0, R + 1, 1.5, col(f[1]));
-              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(f[1]); g.fillText("F", X, Y0 + 2); g.textAlign = "left";
+              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(f[1]); g.fillText("F", X, Y0 + 2); g.font = "8px ui-monospace,Menlo,monospace"; g.fillText(String(f[1]), X, Y0 + 11);  /* its figure under it */ g.textAlign = "left";
               /* on hover: the 7-day funding a payment, its rank in the past year, the last payment, who pushes */
               gHit.push({ x: X, y: Y0 - 4, tx: "funding 7d " + pc(f[0]) + " / 8h, higher than " + f[1] + "% of the year, last " + pc(f[2]) +
                 (f[0] > 1e-4 ? ", longs pushing" : f[0] < 1e-4 ? ", shorts pushing" : "") });
