@@ -578,6 +578,13 @@
                 NT
               </button
               ><button
+                id="ibTog"
+                class="a"
+                title="IB: a strip at the bottom of the chart, over the DIAL one, one cell per candle: where its close sat in the time bell's box as known at that close (the open bell's centre at that moment +- 1.53 day vols). Green at the centre, yellow halfway, red at the edge, purple beyond it. Never changed after"
+              >
+                IB
+              </button
+              ><button
                 id="zbTog"
                 title="ZB, the time bells' zigzag: a run of up bells (green) ends at its highest high, a run of down bells (black) at its lowest low. A turn is fixed once the other way's bell is known (90 min after its start) and never changes; the leg still running is dashed"
               >
@@ -3843,6 +3850,12 @@
       function setShowZB(v) {
         showZB = !!v;
         $("zbTog").className = showZB ? "a" : "";
+        schedule();
+      }
+      let showIB = true;
+      function setShowIB(v) {
+        showIB = !!v;
+        $("ibTog").className = showIB ? "a" : "";
         schedule();
       }
       function setShowNT(v) {
@@ -8854,12 +8867,31 @@
               g.restore();
             }
           }
+          /* IB: each close in the live bell box (centre known at that close, +- 1.53 day vols): green centre, red edge, purple out */
+          if (showIB && cfg.main && !side && geo.length) {
+            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5, EG = 1.96 / 1.2816;
+            let dd = null, tb = null, j = 0;
+            g.save(); g.globalAlpha = 0.9; g.beginPath(); g.rect(x0, top, px0 - x0, bot - top); g.clip();
+            for (const o of geo) {
+              const te = o.c.t + iv, d = dayOf(o.c.t);
+              if (te > NOW() + 1e3 || !Number.isFinite(o.c.c)) continue;
+              if (d !== dd) dd = d, tb = timeBells(d), j = 0;
+              const L = tb && tb.lv, v = volOfDay(d);
+              if (!L || !(v > 0)) continue;
+              while (j + 1 < L.length && L[j + 1][0] <= te) j++;
+              if (!L[j] || L[j][0] > te) continue;
+              const u = Math.abs(o.c.c - L[j][1]) / (EG * v);
+              g.fillStyle = u > 1 ? "#6a1b9a" : `hsl(${Math.round(120 * (1 - u))},75%,42%)`;
+              g.fillRect(o.x, bot - 14, Math.max(1, o.w), 6);  // over the DIAL strip
+            }
+            g.restore();
+          }
           /* NT: where each bell was known */
           if (neat) ntTri.forEach(([x, y, col, s]) => {
             /* a thin dotted line, top to bottom, at the time the bell was found */
             if (x >= x0 && x <= px0) {
               g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1; g.setLineDash([2, 3]);
-              g.beginPath(); g.moveTo(Math.round(x) + 0.5, top); g.lineTo(Math.round(x) + 0.5, bot - 7); g.stroke();
+              g.beginPath(); g.moveTo(Math.round(x) + 0.5, top); g.lineTo(Math.round(x) + 0.5, bot - 15); g.stroke();
               g.setLineDash([]); g.globalAlpha = 1;
             }
             if (x > px0 - 6 || y < top + 8 || y > bot - 8) return;
@@ -12145,7 +12177,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 100;
+      const DEFAULTS_VER = 101;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12181,6 +12213,7 @@
           showCU,
           showZF,
           showNT,
+          showIB,
           showFL,
           showZB,
           showVW,
@@ -12344,6 +12377,8 @@
           setShowZF(st.showZF);
         if (st.dv >= 100 && typeof st.showNT === "boolean")
           setShowNT(st.showNT);
+        if (st.dv >= 101 && typeof st.showIB === "boolean")
+          setShowIB(st.showIB);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
         if (st.dv >= 100 && typeof st.showZB === "boolean")
@@ -12695,6 +12730,7 @@
       $("cuTog").onclick = () => setShowCU(!showCU);
       $("zfTog").onclick = () => setShowZF(!showZF);
       $("ntTog").onclick = () => setShowNT(!showNT);
+      $("ibTog").onclick = () => setShowIB(!showIB);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
