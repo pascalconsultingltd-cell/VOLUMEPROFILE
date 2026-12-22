@@ -8999,12 +8999,12 @@
               g.strokeStyle = g.fillStyle = cl; g.setLineDash(k === 3 ? [6, 4] : []); g.beginPath();
               gwRows.forEach((r, i) => {
                 if (!(r[k] > 0)) return;
-                const y = Y(r[k]), xa = X(r[0] * 1e3), xb = i + 1 < gwRows.length ? X(gwRows[i + 1][0] * 1e3) : px0;  // the latest runs to the right edge
+                const y = Y(r[k]) + (k === 2 && r[1] === r[2] ? 3 : 0), xa = X(r[0] * 1e3), xb = i + 1 < gwRows.length ? X(gwRows[i + 1][0] * 1e3) : px0;  // the latest runs to the right edge
                 g.moveTo(xa, y); g.lineTo(xb, y);
               });
               g.stroke();
               const r = gwRows[gwRows.length - 1];
-              if (r[k] > 0) g.fillText(nm + " " + r[k], px0 - 70, Y(r[k]) - 5);
+              if (r[k] > 0) g.fillText(nm + " " + r[k], px0 - 70, Y(r[k]) + (k === 2 ? 14 : -5));  // put wall labelled under its line: both read when the walls meet
             });
             g.setLineDash([]);
             const r = gwRows[gwRows.length - 1];  // the options' 30-day IV and skew, written under the walls' labels
