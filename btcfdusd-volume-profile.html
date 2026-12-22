@@ -601,7 +601,7 @@
               ><button
                 id="zkTog"
                 class="a"
-                title="ZK: a point at each ZFB pivot break (a close above the latest known zigzag high = up break, below the latest low = down break), at the broken level on that candle, joined by a blue dashed line. Known at that close, never changed after"
+                title="ZK: a point at each ZFB pivot break (a close above the latest known zigzag high = up break, below the latest low = down break), at the broken level on that candle, joined by a solid blue line. Known at that close, never changed after"
               >
                 ZK
               </button
@@ -8946,7 +8946,7 @@
             }
             g.restore();
           }
-          /* ZK: each ZFB pivot break, at the broken pivot's price on the breaking candle, joined by a blue dashed line (VWAP's width) */
+          /* ZK: each ZFB pivot break, at the broken pivot's price on the breaking candle, joined by a solid blue line (VWAP's width), drawn past the screen's edges */
           if (showZK && cfg.main && !side && geo.length && arr.length) {
             const pv = zfbPiv(arr).filter((q) => q.kn != null).sort((a, b) => a.kn - b.kn), at = new Map(geo.map((o) => [o.c.t, o])), pts = [];
             let ph = Infinity, pl = -Infinity, b = 0, j = 0;
@@ -8956,13 +8956,13 @@
               const nb = c.c > ph && b !== 1 ? 1 : c.c < pl && b !== -1 ? -1 : 0;
               if (!nb) continue;
               b = nb;
-              const o = at.get(c.t);
-              if (o) pts.push([o.x + o.w / 2, Y(nb > 0 ? ph : pl)]);
+              const o = at.get(c.t), st = geo.length > 1 ? geo[1].x - geo[0].x : sw, iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5;
+              pts.push([o ? o.x + o.w / 2 : geo[0].x + geo[0].w / 2 + ((c.t - geo[0].c.t) / iv) * st, Y(nb > 0 ? ph : pl)]);  // off screen too: the line runs on past the edges
             }
             if (pts.length) {
               g.save(); g.beginPath(); g.rect(x0, top, px0 - x0, bot - top); g.clip();
-              g.strokeStyle = g.fillStyle = "#1565c0"; g.lineWidth = 2; g.setLineDash([6, 4]);
-              g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.setLineDash([]);
+              g.strokeStyle = g.fillStyle = "#1565c0"; g.lineWidth = 2;
+              g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
               pts.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); });
               g.restore();
             }
