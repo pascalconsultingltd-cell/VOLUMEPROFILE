@@ -659,21 +659,21 @@
               ><button
                 id="dialTog"
                 class="a"
-                title="DIAL: trend dial, 0 to 100, at the top left of the volume profiles. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Line: dial now (7d: 7 days ago), hold X% (Y): fixed at 00:00 UTC for the whole day, the share of all the coins to hold (the dial at 00:00), then the share of the day before. Holding more than it: the rule sells down to it; holding less: it buys up to it. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
+                title="DIAL: trend dial, 0 to 100, at the top left of the volume profiles. How many of the 100 averages of 1 to 100 days BTCUSDT is over, each read at the hourly close with M40's 1% margin (more than 1% over: counted, more than 1% under: not, between the two it keeps its side). 100: up at every length, 0: down at every length; the mark on the dial is 60. Hover the dial for its line: the dial now, 7 days ago, and the share to hold, fixed at 00:00 UTC for the whole day, the share of all the coins to hold (the dial at 00:00), then the share of the day before. Holding more than it: the rule sells down to it; holding less: it buys up to it. Bottom strip: the dial known when each candle opened, green high, grey 50, red low. Closed hours only, never changed after. Click: on / off"
               >
                 DIAL
               </button
               ><button
                 id="qmTog"
                 class="a"
-                title="QM: quiet or loud market. Volatility of BTCUSDT = the root of the mean squared hourly move, recent hours first (memory 20 days), read at each hourly close against its median of the 8760 hours before. Under it: quiet (blue), over it: loud (orange). The dial: the volatility as a share of that median, the black mark = the median, half way; far right = twice it or more; at the top left of the volume profiles. Line: QUIET / LOUD, since when, the volatility now / the median (% an hour). Dashed lines over the candles: the hour it turned. Closed hours only, never changed after. Click: on / off"
+                title="QM: quiet or loud market. Volatility of BTCUSDT = the root of the mean squared hourly move, recent hours first (memory 20 days), read at each hourly close against its median of the 8760 hours before. Under it: quiet (blue), over it: loud (orange). The dial: the volatility as a share of that median, the black mark = the median, half way; far right = twice it or more; at the top left of the volume profiles. Hover the dial for its line: QUIET / LOUD, since when, the volatility now and the median (% an hour). Dashed lines over the candles: the hour it turned. Closed hours only, never changed after. Click: on / off"
               >
                 QM
               </button
               ><button
                 id="frTog"
                 class="a"
-                title="FR: BTCUSDT futures funding (Binance USD-M, paid every 8 hours; positive = longs pay shorts, most traders long). The dial: the mean of the last 7 days of payments, ranked against the same 7-day mean at each 00:00 UTC of the year before (0 = lowest of the year, 100 = highest). Orange mark: where the neutral 0.01% sits on that scale; Binance adds 0.01% every 8 hours, so 0.01% = futures at spot. Over it: futures above spot, leveraged buyers push harder (longs pushing); under it, even if positive: futures below spot (shorts pushing). Line: fund the 7-day mean a payment, p its rank, which side pushes (longs / shorts). Settled payments only, read every 5 minutes; under QM's dial at the top left of the volume profiles. Click: on / off"
+                title="FR: BTCUSDT futures funding (Binance USD-M, paid every 8 hours; positive = longs pay shorts, most traders long). The dial: the mean of the last 7 days of payments, ranked against the same 7-day mean at each 00:00 UTC of the year before (0 = lowest of the year, 100 = highest). Orange mark: where the neutral 0.01% sits on that scale; Binance adds 0.01% every 8 hours, so 0.01% = futures at spot. Over it: futures above spot, leveraged buyers push harder (longs pushing); under it, even if positive: futures below spot (shorts pushing). Hover the dial for its line: the 7-day mean, its rank, the last payment and which side pushes. Settled payments only, read every 5 minutes; under QM's dial at the top left of the volume profiles. Click: on / off"
               >
                 FR
               </button
@@ -4222,6 +4222,8 @@
       }
       /* FL: fills.js next to the page (no file: nothing):
          window.FILLS = [[time, 1 buy / -1 sell, price, qty], ...] */
+      /* the top-left dials' hover spots, { x, y, tx } (main chart) */
+      let gHit = [];
       let showFL = false,
         fills = [];
       function setShowFL(v) {
@@ -8438,7 +8440,9 @@
             }
             g.restore();
           }
-          /* DIAL: the strip under the candles (each with the dial known at its open) and the dial now, at the top left of the profiles */
+          /* DIAL / QM / FR: three small dials in a row at the top left of the profiles, their line on hover (gHit) */
+          if (cfg.main) gHit = [];
+          /* DIAL: the strip under the candles (each with the dial known at its open) and the dial now */
           if (showDial && cfg.main && m4D.length) {
             const col = (v) => { const z = v < 50 ? [213, 0, 0] : [0, 161, 82], k = Math.abs(v - 50) / 50; return "rgb(" + [158, 158, 158].map((q, i) => Math.round(q + (z[i] - q) * k)).join() + ")"; };
             if (!side && geo.length > 1) {
@@ -8460,17 +8464,16 @@
             g.clip();
             const v = dialAt(NOW()), w = dialAt(NOW() - 7 * 864e5);
             if (v !== null && tpoW) {
-              const X = 16, Y0 = top + 17, R = 11, an = (q) => Math.PI * (1 + q / 100);
-              g.lineWidth = 7; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
-              g.lineWidth = 4;
+              const X = 12, Y0 = top + 13, R = 8, an = (q) => Math.PI * (1 + q / 100);
+              g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
+              g.lineWidth = 3;
               for (let q = 0; q < 100; q += 5) { g.strokeStyle = col(q + 2.5); g.beginPath(); g.arc(X, Y0, R, an(q), an(q + 5) + 0.02); g.stroke(); }
               const ray = (q, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(q)), Y0 + a * Math.sin(an(q))); g.lineTo(X + b * Math.cos(an(q)), Y0 + b * Math.sin(an(q))); g.stroke(); };
-              ray(60, R - 4, R + 4, 1.5, "#222"); ray(v, 0, R + 1, 4, "#fff"); ray(v, 0, R + 1, 2, "#222");
-              g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "middle"; g.lineJoin = "round"; g.strokeStyle = "#fff"; g.lineWidth = 3; g.fillStyle = col(v);
-              /* one line: the dial, 7 days ago, the day's share to hold (the dial at 00:00 UTC; none until that close is in) and the day before's */
-              const d0 = dayOf(NOW()), h = dialAt(d0), y = dialAt(d0 - 864e5),
-                tx = "dial " + v + (w === null ? "" : " (7d " + w + ")") + (y !== null && m4D[m4D.length - 1][0] >= d0 ? " hold " + h + "% (" + y + ")" : "");
-              g.strokeText(tx, X + 16, Y0 - 4); g.fillText(tx, X + 16, Y0 - 4);
+              ray(60, R - 3, R + 3, 1, "#222"); ray(v, 0, R + 1, 3, "#fff"); ray(v, 0, R + 1, 1.5, "#222");
+              /* on hover: the dial, 7 days ago, the day's share to hold (the dial at 00:00 UTC; none until that close is in) and the day before's */
+              const d0 = dayOf(NOW()), h = dialAt(d0), y = dialAt(d0 - 864e5);
+              gHit.push({ x: X, y: Y0 - 4, tx: "trend dial " + v + " of 100" + (w === null ? "" : ", 7 days ago " + w) +
+                (y !== null && m4D[m4D.length - 1][0] >= d0 ? "; hold " + h + "% today, was " + y + "%" : "") });
             }
             g.restore();
           }
@@ -8501,15 +8504,15 @@
             g.clip();
             g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.lineJoin = "round";
             if (q && tpoW) {
-              const X = 16, T = top + (showDial && m4D.length ? 22 : 0), Y0 = T + 17, R = 11, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
-              g.lineWidth = 7; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
-              g.lineWidth = 4;
+              const X = 12 + (showDial && m4D.length ? 22 : 0), Y0 = top + 13, R = 8, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
+              g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
+              g.lineWidth = 3;
               for (const z of [1, 0]) { g.strokeStyle = col(z); g.beginPath(); g.arc(X, Y0, R, an(z ? 0 : 0.5), an(z ? 0.5 : 1)); g.stroke(); }
               const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
-              ray(0.5, R - 4, R + 4, 1.5, "#222"); ray(p, 0, R + 1, 4, "#fff"); ray(p, 0, R + 1, 2, "#222");
-              /* one line: the state, since when, the hourly vol now / the quiet limit */
-              g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textBaseline = "middle";
-              say((q[1] ? "QUIET" : "LOUD") + (since ? " " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "") + " " + (q[2] * 100).toFixed(2) + "/" + (q[3] * 100).toFixed(2) + "%", X + 16, Y0 - 4, col(q[1]));
+              ray(0.5, R - 3, R + 3, 1, "#222"); ray(p, 0, R + 1, 3, "#fff"); ray(p, 0, R + 1, 1.5, "#222");
+              /* on hover: the state, since when, the hourly vol now and the quiet limit */
+              gHit.push({ x: X, y: Y0 - 4, tx: (q[1] ? "QUIET market" : "LOUD market") + (since ? " since " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "") +
+                ", volatility " + (q[2] * 100).toFixed(2) + "% an hour, quiet under " + (q[3] * 100).toFixed(2) + "%" });
             }
             g.restore();
           }
@@ -8517,18 +8520,17 @@
           if (showFR && cfg.main && frK.length && tpoW) {
             const f = frAt(NOW());
             if (f) {
-              const X = 16, T = top + (showDial && m4D.length ? 22 : 0) + (showQM && m4Q.length ? 22 : 0), Y0 = T + 17, R = 11, an = (k) => Math.PI * (1 + k / 100),
+              const X = 12 + (showDial && m4D.length ? 22 : 0) + (showQM && m4Q.length ? 22 : 0), Y0 = top + 13, R = 8, an = (k) => Math.PI * (1 + k / 100),
                 col = (k) => k >= 80 ? "#6a1b9a" : k <= 20 ? "#00838f" : "#555", pc = (x) => (x * 100).toFixed(4) + "%";
               g.save(); g.beginPath(); g.rect(1, top, pL - 2, botV - top); g.clip();
-              g.lineWidth = 7; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
-              g.lineWidth = 4;
+              g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
+              g.lineWidth = 3;
               for (let k = 0; k < 100; k += 20) { g.strokeStyle = col(k + 10); g.beginPath(); g.arc(X, Y0, R, an(k), an(k + 20) + 0.02); g.stroke(); }
               const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
-              ray(f[3], R - 4, R + 4, 2, "#e65100"); ray(f[1], 0, R + 1, 4, "#fff"); ray(f[1], 0, R + 1, 2, "#222");
-              g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "middle"; g.lineJoin = "round";
-              /* one line: the 7-day funding a 8 h, its rank in the past year, who pays */
-              const tx = "fund " + pc(f[0]) + " p" + f[1] + (f[0] > 1e-4 ? " longs" : f[0] < 1e-4 ? " shorts" : "");
-              g.strokeStyle = "#fff"; g.lineWidth = 3; g.fillStyle = col(f[1]); g.strokeText(tx, X + 16, Y0 - 4); g.fillText(tx, X + 16, Y0 - 4);
+              ray(f[3], R - 3, R + 3, 1.5, "#e65100"); ray(f[1], 0, R + 1, 3, "#fff"); ray(f[1], 0, R + 1, 1.5, "#222");
+              /* on hover: the 7-day funding a payment, its rank in the past year, the last payment, who pushes */
+              gHit.push({ x: X, y: Y0 - 4, tx: "funding 7d " + pc(f[0]) + " / 8h, higher than " + f[1] + "% of the year, last " + pc(f[2]) +
+                (f[0] > 1e-4 ? ", longs pushing" : f[0] < 1e-4 ? ", shorts pushing" : "") });
               g.restore();
             }
           }
@@ -10628,6 +10630,9 @@
                   : "crosshair";
           }
           hover = geo.findIndex((o) => x >= o.x && x < o.x + o.w);
+          /* DIAL / QM / FR: their line as the tooltip */
+          const gh = cfg.main && gHit.find((q) => Math.abs(x - q.x) < 11 && Math.abs(y - q.y) < 10);
+          if (cv.title !== (gh ? gh.tx : "")) cv.title = gh ? gh.tx : "";
           showInfo();
           draw();
           /*
