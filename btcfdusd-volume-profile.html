@@ -608,7 +608,7 @@
               ><button
                 id="gwTog"
                 class="a"
-                title="GW, gamma walls of the BTC options on Binance, recorded each hour on this computer (only when the page is opened from it): red = call wall (strike with the most call gamma x open interest, a ceiling), green = put wall (a floor), dashed grey = zero gamma (above it moves tend to be absorbed, below it to run). Each hour's levels stay as drawn"
+                title="GW, gamma walls of the BTC options on Binance, recorded each hour on this computer (only when the page is opened from it): red = call wall (strike with the most call gamma x open interest, a ceiling), green = put wall (a floor), dashed grey = zero gamma (above it moves tend to be absorbed, below it to run). Each hour's levels stay as drawn. Bottom right: IV = the options' 30-day at-the-money implied vol (%, a year), skew = 25-delta put IV minus call IV (+: downside protection dearer)"
               >
                 GW
               </button
@@ -9006,7 +9006,10 @@
               const r = gwRows[gwRows.length - 1];
               if (r[k] > 0) g.fillText(nm + " " + r[k], px0 - 70, Y(r[k]) - 5);
             });
-            g.setLineDash([]); g.restore();
+            g.setLineDash([]);
+            const r = gwRows[gwRows.length - 1];  // the options' 30-day IV and skew, written under the walls' labels
+            if (r[5] > 0) { g.fillStyle = "#555"; g.fillText(`IV ${r[5]}%  skew ${r[6] > 0 ? "+" : ""}${r[6]} (${r[6] > 0 ? "puts" : "calls"} dearer)`, px0 - 190, bot - 20); }
+            g.restore();
           }
           /* GZ: after a ZFB pivot break, the first IB-green close (u < 1/3): a triangle its way */
           if (showGZ && cfg.main && !side && geo.length && arr.length) {
