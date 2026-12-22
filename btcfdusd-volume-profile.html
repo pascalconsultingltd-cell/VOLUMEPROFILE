@@ -592,9 +592,16 @@
                 GZ
               </button
               ><button
+                id="zgTog"
+                class="a"
+                title="ZG: the ZFB zigzag's legs and pivots on the main chart (off: hidden; ZK, GZ and the alerts still use it)"
+              >
+                ZG
+              </button
+              ><button
                 id="zkTog"
                 class="a"
-                title="ZK: a point at each ZFB pivot break (a close above the latest known zigzag high = up break, below the latest low = down break), at that close, joined by a blue dashed line. Known at that close, never changed after"
+                title="ZK: a point at each ZFB pivot break (a close above the latest known zigzag high = up break, below the latest low = down break), at the broken level on that candle, joined by a blue dashed line. Known at that close, never changed after"
               >
                 ZK
               </button
@@ -3603,12 +3610,31 @@
         });
         return Q;
       }
+      /* loud: m4L [close ms, loud] = the 960 h volatility of hourly closes over its 80% quantile of the 8760 hours before; then vs / vb holds 50% instead of the dial */
+      let m4L = [];
+      const loudAt = (t) => { const i = m4L.length ? Math.min(m4L.length - 1, Math.floor((t - m4L[0][0]) / 36e5)) : -1; return i < 0 || t < m4L[0][0] ? null : m4L[i][1]; };
+      function loudCalc(K) {
+        const Y = 8760, v = [], w = [], L = [], at = (x) => { let a = 0, b = w.length; while (a < b) { const m = (a + b) >> 1; w[m] < x ? (a = m + 1) : (b = m); } return a; };
+        let e = 0;
+        K.forEach(([t, c], i) => {
+          const q = i ? Math.log(c / K[i - 1][1]) : 0;
+          e = i ? e + (2 / 961) * (q * q - e) : 0;
+          const x = Math.sqrt(e);
+          if (w.length === Y) {
+            const p = 0.8 * (Y - 1), k = Math.floor(p), m = w[k] + (p - k) * (w[k + 1] - w[k]);
+            if (i >= Y + 3000) L.push([t, x > m]);
+            w.splice(at(v[i - Y]), 1);
+          }
+          v.push(x); w.splice(at(x), 0, x);
+        });
+        return L;
+      }
       async function m4Tick() {
-        const H = 36e5, now = Date.now(), deep = showQM && m4K.length < 13000, z = m4K.length && !deep ? m4K[m4K.length - 1][0] : 0;
+        const H = 36e5, now = Date.now(), deep = (showQM || showDial) && m4K.length < 13000, z = m4K.length && !deep ? m4K[m4K.length - 1][0] : 0;
         if (!(showM4 || showDial || showQM) || now - z < H + 2000) return;
         for (const h of REST) {
           try {
-            const t0 = Math.floor(now / H) * H, n = z ? 1 : showQM ? 14 : 6,
+            const t0 = Math.floor(now / H) * H, n = z ? 1 : showQM || showDial ? 14 : 6,
               j = await Promise.all(Array.from({ length: n }, (_, i) => fj(h + "/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000&endTime=" + (t0 - 1 - i * 1000 * H))));
             if (!j.every(Array.isArray)) continue;
             const m = new Map(m4K);
@@ -3634,7 +3660,7 @@
               }
               if (!un) D.push([t, on]);
             });
-            m4K = K; m4S = S; m4A = A; m4D = D; if (showQM) m4Q = qmCalc(K);
+            m4K = K; m4S = S; m4A = A; m4D = D; if (showQM) m4Q = qmCalc(K); if (showDial) m4L = loudCalc(K);
             schedule();
             return;
           } catch (e) {}
@@ -3876,6 +3902,12 @@
       function setShowGZ(v) {
         showGZ = !!v;
         $("gzTog").className = showGZ ? "a" : "";
+        schedule();
+      }
+      let showZG = true;
+      function setShowZG(v) {
+        showZG = !!v;
+        $("zgTog").className = showZG ? "a" : "";
         schedule();
       }
       let showZK = true;
@@ -8197,7 +8229,7 @@
               3 * BIG_WIN)].t : 0;
           /* Std: the zigzag's legs under the candles (the rest of
              it after them, as in the other types) */
-          if (cfg.main && !side && geo.length && zOk && mode === "std" && !neat)
+          if (cfg.main && !side && geo.length && zOk && showZG && mode === "std" && !neat)
             zfb(ha, 1);
           /* JP: each jump a light yellow arrow behind its candle and wider than it, from the close
              before to the close after its minute (BTCUSDT, to FDUSD by its 5m candle) */
@@ -8521,9 +8553,9 @@
               ray(60, R - 3, R + 3, 1, "#222"); ray(v, 0, R + 1, 3, "#fff"); ray(v, 0, R + 1, 1.5, col(v));
               g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(v); g.fillText("T", X, Y0 + 2); g.textAlign = "left";
               /* on hover: the dial, 7 days ago, the day's share to hold (the dial at 00:00 UTC; none until that close is in) and the day before's */
-              const d0 = dayOf(NOW()), h = dialAt(d0), y = dialAt(d0 - 864e5);
+              const d0 = dayOf(NOW()), lh = loudAt(d0), ly = loudAt(d0 - 864e5), h = lh ? 50 : dialAt(d0), y = ly ? 50 : dialAt(d0 - 864e5);
               gHit.push({ x: X, y: Y0 - 4, tx: "trend dial " + v + " of 100" + (w === null ? "" : ", 7 days ago " + w) +
-                (y !== null && m4D[m4D.length - 1][0] >= d0 ? "; hold " + h + "% today, was " + y + "%" : "") });
+                (y !== null && m4D[m4D.length - 1][0] >= d0 ? "; hold " + h + "% today" + (lh ? " (loud market: half, not the dial's " + dialAt(d0) + "%)" : "") + ", was " + y + "%" : "") });
             }
             g.restore();
           }
@@ -8914,7 +8946,7 @@
             }
             g.restore();
           }
-          /* ZK: each ZFB pivot break's close, joined by a blue dashed line (VWAP's width) */
+          /* ZK: each ZFB pivot break, at the broken pivot's price on the breaking candle, joined by a blue dashed line (VWAP's width) */
           if (showZK && cfg.main && !side && geo.length && arr.length) {
             const pv = zfbPiv(arr).filter((q) => q.kn != null).sort((a, b) => a.kn - b.kn), at = new Map(geo.map((o) => [o.c.t, o])), pts = [];
             let ph = Infinity, pl = -Infinity, b = 0, j = 0;
@@ -8925,7 +8957,7 @@
               if (!nb) continue;
               b = nb;
               const o = at.get(c.t);
-              if (o) pts.push([o.x + o.w / 2, Y(c.c)]);
+              if (o) pts.push([o.x + o.w / 2, Y(nb > 0 ? ph : pl)]);
             }
             if (pts.length) {
               g.save(); g.beginPath(); g.rect(x0, top, px0 - x0, bot - top); g.clip();
@@ -9297,7 +9329,7 @@
                 ptag(yy, pv.toFixed(DP), "rgb(" + rgb + ")");
             });
           };
-          if (cfg.main && !side && geo.length && zOk) zfb(ha, 0);
+          if (cfg.main && !side && geo.length && zOk && showZG) zfb(ha, 0);
           /*
            * own orders (from orders.js): a segment at the
            * order price for as long as the order was alive,
@@ -12287,6 +12319,7 @@
           showIB,
           showGZ,
           showZK,
+          showZG,
           showFL,
           showZB,
           showVW,
@@ -12456,6 +12489,7 @@
           setShowGZ(st.showGZ);
         if (st.dv >= 103 && typeof st.showZK === "boolean")
           setShowZK(st.showZK);
+        if (typeof st.showZG === "boolean") setShowZG(st.showZG);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
         if (st.dv >= 100 && typeof st.showZB === "boolean")
@@ -12810,6 +12844,7 @@
       $("ibTog").onclick = () => setShowIB(!showIB);
       $("gzTog").onclick = () => setShowGZ(!showGZ);
       $("zkTog").onclick = () => setShowZK(!showZK);
+      $("zgTog").onclick = () => setShowZG(!showZG);
       $("flTog").onclick = () => setShowFL(!showFL);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
