@@ -820,7 +820,7 @@
                   ><button
                     id="ordTog"
                     class=""
-                    title="Show / hide my orders (from orders.js)"
+                    title="Show / hide my executed and ended orders (from orders.js); working orders always show"
                   >
                     O
                   </button>
@@ -9406,7 +9406,7 @@
             g.lineWidth = 1;
           }
           /* my orders (O) */
-          const ords = showOrders ? orders : [];
+          const ords = showOrders ? orders : orders.filter((o) => o.t1 == null);  // O off: working orders stay, executed / ended ones hidden
           if (ords.length) {
             const n = arr.length;
             const tEnd = off > 0 && n - off < n
