@@ -3799,10 +3799,10 @@
         dbBox = document.createElement("div");
         dbBox.style.cssText = "position:fixed;z-index:40;width:min(560px,96vw);border:1px solid #8886;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003";
         /* the board takes no click: once clicked it would keep the keyboard, and Alt+R with it */
-        dbBox.innerHTML = '<div style="position:relative;height:56px;background:#eceae6;cursor:move;touch-action:none"><canvas style="display:block;width:220px;height:56px"></canvas><button title="Fold: only today\'s PnL and the position / unfold" style="all:unset;position:absolute;right:6px;top:14px;z-index:1;padding:1px 9px;font:15px system-ui;line-height:22px;cursor:pointer;border:1px solid #8886;border-radius:4px;background:#fff;color:#333">' + (dbFold ? "▸" : "▾") + '</button></div><iframe src="http://127.0.0.1:5180/" title="Board" tabindex="-1" scrolling="no" style="display:block;width:100%;height:' + (dbFold ? 56 : 200) + 'px;border:0;pointer-events:none"></iframe>';
+        dbBox.innerHTML = '<div style="position:relative;height:56px;background:#eceae6;cursor:move;touch-action:none"><canvas style="display:block;width:480px;height:56px"></canvas><button title="Fold: only today\'s PnL and the position / unfold" style="all:unset;position:absolute;right:6px;top:14px;z-index:1;padding:1px 9px;font:15px system-ui;line-height:22px;cursor:pointer;border:1px solid #8886;border-radius:4px;background:#fff;color:#333">' + (dbFold ? "▸" : "▾") + '</button></div><iframe src="http://127.0.0.1:5180/" title="Board" tabindex="-1" scrolling="no" style="display:block;width:100%;height:' + (dbFold ? 56 : 200) + 'px;border:0;pointer-events:none"></iframe>';
         document.body.append(dbBox);
         const bar = dbBox.firstChild, cv = bar.firstChild, fb = bar.lastChild;
-        cv.width = 220 * devicePixelRatio; cv.height = 56 * devicePixelRatio;
+        cv.width = 480 * devicePixelRatio; cv.height = 56 * devicePixelRatio;
         fb.onpointerdown = (e) => e.stopPropagation();
         fb.onclick = () => { dbFold = !dbFold; localStorage.dbFold = dbFold ? 1 : ""; fb.textContent = dbFold ? "▸" : "▾"; dbFit(); };
         schedule();
@@ -8579,13 +8579,13 @@
             const v = dialAt(NOW()), w = dialAt(NOW() - 7 * 864e5);
             const B = dbDial(), G = B ? B.g : g, hit = B ? B.hit : (o) => gHit.push(o);
             if (v !== null && (tpoW || B)) {
-              const X = 12, Y0 = B ? 13 : top + 13, R = 8, an = (q) => Math.PI * (1 + q / 100);
+              const X = 12, Y0 = B ? 20 : top + 13, R = 8, an = (q) => Math.PI * (1 + q / 100);
               G.lineWidth = 5; G.strokeStyle = "#fff"; G.beginPath(); G.arc(X, Y0, R, Math.PI, 0); G.stroke();
               G.lineWidth = 3;
               for (let q = 0; q < 100; q += 5) { G.strokeStyle = col(q + 2.5); G.beginPath(); G.arc(X, Y0, R, an(q), an(q + 5) + 0.02); G.stroke(); }
               const ray = (q, a, b, l, c) => { G.strokeStyle = c; G.lineWidth = l; G.beginPath(); G.moveTo(X + a * Math.cos(an(q)), Y0 + a * Math.sin(an(q))); G.lineTo(X + b * Math.cos(an(q)), Y0 + b * Math.sin(an(q))); G.stroke(); };
               ray(60, R - 3, R + 3, 1, "#222"); ray(v, 0, R + 1, 3, "#fff"); ray(v, 0, R + 1, 1.5, col(v));
-              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(v); G.fillText("T", X, Y0 + 2); G.font = "8px ui-monospace,Menlo,monospace"; G.fillText(String(v), X, Y0 + 11);  /* its figure under it */ G.textAlign = "left";
+              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(v); if (B) (G.textAlign = "left", G.textBaseline = "middle", G.font = "bold 11px ui-monospace,Menlo,monospace", G.fillText("T " + String(v), X + R + 5, Y0 - 3)); else (G.fillText("T", X, Y0 + 2), G.font = "8px ui-monospace,Menlo,monospace", G.fillText(String(v), X, Y0 + 11));  /* its figure under it */ G.textAlign = "left";
               /* on hover: the dial, 7 days ago, the day's share to hold (the dial at 00:00 UTC; none until that close is in) and the day before's */
               const d0 = dayOf(NOW()), lh = loudAt(d0), ly = loudAt(d0 - 864e5), h = lh ? 50 : dialAt(d0), y = ly ? 50 : dialAt(d0 - 864e5);
               hit({ x: X, y: Y0 - 4, tx: "trend dial " + v + " of 100" + (w === null ? "" : ", 7 days ago " + w) +
@@ -8621,13 +8621,13 @@
             g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.lineJoin = "round";
             const B = dbDial(), G = B ? B.g : g, hit = B ? B.hit : (o) => gHit.push(o);
             if (q && (tpoW || B)) {
-              const X = 12 + (showDial && m4D.length ? (B ? 40 : 22) : 0), Y0 = B ? 13 : top + 13, R = 8, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
+              const X = 12 + (showDial && m4D.length ? (B ? 95 : 22) : 0), Y0 = B ? 20 : top + 13, R = 8, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
               G.lineWidth = 5; G.strokeStyle = "#fff"; G.beginPath(); G.arc(X, Y0, R, Math.PI, 0); G.stroke();
               G.lineWidth = 3;
               for (const z of [1, 0]) { G.strokeStyle = col(z); G.beginPath(); G.arc(X, Y0, R, an(z ? 0 : 0.5), an(z ? 0.5 : 1)); G.stroke(); }
               const ray = (k, a, b, l, c) => { G.strokeStyle = c; G.lineWidth = l; G.beginPath(); G.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); G.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); G.stroke(); };
               ray(0.5, R - 3, R + 3, 1, "#222"); ray(p, 0, R + 1, 3, "#fff"); ray(p, 0, R + 1, 1.5, col(p < 0.5 ? 1 : 0));
-              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(q[1]); G.fillText("L", X, Y0 + 2); G.font = "8px ui-monospace,Menlo,monospace"; G.fillText(String((q[2] * 100).toFixed(2)), X, Y0 + 11);  /* its figure under it */ G.textAlign = "left";
+              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(q[1]); if (B) (G.textAlign = "left", G.textBaseline = "middle", G.font = "bold 11px ui-monospace,Menlo,monospace", G.fillText("L " + String((q[2] * 100).toFixed(2)), X + R + 5, Y0 - 3)); else (G.fillText("L", X, Y0 + 2), G.font = "8px ui-monospace,Menlo,monospace", G.fillText(String((q[2] * 100).toFixed(2)), X, Y0 + 11));  /* its figure under it */ G.textAlign = "left";
               /* on hover: the state, since when, the hourly vol now and the quiet limit */
               hit({ x: X, y: Y0 - 4, tx: (q[1] ? "QUIET market" : "LOUD market") + (since ? " since " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "") +
                 ", volatility " + (q[2] * 100).toFixed(2) + "% an hour, quiet under " + (q[3] * 100).toFixed(2) + "%" });
@@ -8638,15 +8638,15 @@
           if (showFR && cfg.main && frK.length && (tpoW || dbDial())) {
             const f = frAt(NOW()), B = dbDial(), G = B ? B.g : g, hit = B ? B.hit : (o) => gHit.push(o);
             if (f) {
-              const X = 12 + ((showDial && m4D.length ? 1 : 0) + (showQM && m4Q.length ? 1 : 0)) * (B ? 40 : 22), Y0 = B ? 13 : top + 13, R = 8, an = (k) => Math.PI * (1 + k / 100),
+              const X = 12 + ((showDial && m4D.length ? 1 : 0) + (showQM && m4Q.length ? 1 : 0)) * (B ? 95 : 22), Y0 = B ? 20 : top + 13, R = 8, an = (k) => Math.PI * (1 + k / 100),
                 col = (k) => k >= 80 ? "#6a1b9a" : k <= 20 ? "#00838f" : "#555", pc = (x) => (x * 100).toFixed(4) + "%";
-              G.save(); G.beginPath(); G.rect(1, top, pL - 2, botV - top); G.clip();
+              G.save(); if (!B) G.beginPath(), G.rect(1, top, pL - 2, botV - top), G.clip();
               G.lineWidth = 5; G.strokeStyle = "#fff"; G.beginPath(); G.arc(X, Y0, R, Math.PI, 0); G.stroke();
               G.lineWidth = 3;
               for (let k = 0; k < 100; k += 20) { G.strokeStyle = col(k + 10); G.beginPath(); G.arc(X, Y0, R, an(k), an(k + 20) + 0.02); G.stroke(); }
               const ray = (k, a, b, l, c) => { G.strokeStyle = c; G.lineWidth = l; G.beginPath(); G.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); G.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); G.stroke(); };
               ray(f[3], R - 3, R + 3, 1.5, "#e65100"); ray(f[1], 0, R + 1, 3, "#fff"); ray(f[1], 0, R + 1, 1.5, col(f[1]));
-              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(f[1]); G.fillText("F", X, Y0 + 2); G.font = "8px ui-monospace,Menlo,monospace"; G.fillText(String(f[1]), X, Y0 + 11);  /* its figure under it */ G.textAlign = "left";
+              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(f[1]); if (B) (G.textAlign = "left", G.textBaseline = "middle", G.font = "bold 11px ui-monospace,Menlo,monospace", G.fillText("F " + String(f[1]), X + R + 5, Y0 - 3)); else (G.fillText("F", X, Y0 + 2), G.font = "8px ui-monospace,Menlo,monospace", G.fillText(String(f[1]), X, Y0 + 11));  /* its figure under it */ G.textAlign = "left";
               /* on hover: the 7-day funding a payment, its rank in the past year, the last payment, who pushes */
               hit({ x: X, y: Y0 - 4, tx: "funding 7d " + pc(f[0]) + " / 8h, higher than " + f[1] + "% of the year, last " + pc(f[2]) +
                 (f[0] > 1e-4 ? ", longs pushing" : f[0] < 1e-4 ? ", shorts pushing" : "") });
