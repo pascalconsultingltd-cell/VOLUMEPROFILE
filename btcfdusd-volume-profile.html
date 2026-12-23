@@ -574,7 +574,7 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it and a triangle in its colour (up on green) with a dotted vertical line where it was known live (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it (in brackets: the zigzag nodes inside its time, counted once confirmed before its end) and a triangle in its colour (up on green) with a dotted vertical line where it was known live (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
@@ -8025,6 +8025,14 @@
             g.font = "bold 11px ui-monospace,Menlo,monospace";
             g.textAlign = "left";
             g.textBaseline = "top";
+            /* RV: zigzag (ZFB) nodes inside a bell, counted once confirmed before its end, so a closed bell's count never changes */
+            const pvR = arr && arr.length ? zfbPiv(arr).filter((q) => q.kn != null) : [],
+              rev = (a, b) => pvR.filter((q) => q.c.t >= a && q.c.t < b && q.kn + 3e5 <= Math.min(b, NOW())).length,
+              lab = (i, a, b, x, y) => {
+                g.fillText(i + 1, x, y);
+                const f = g.font, w = g.measureText(String(i + 1)).width;
+                g.font = "11px system-ui,sans-serif"; g.fillText("(" + rev(a, b) + ")", x + w + 2, y + (f.startsWith("bold 17") ? 5 : 0)); g.font = f;
+              };
             const box = (i, ta, tb, px, mv, sd, sg) => {
                 const xa = xAt(ta),
                   xb = xAt(Math.min(tb, NOW())),
@@ -8054,7 +8062,7 @@
                 g.moveTo(xa, yB);
                 g.lineTo(xb, yB);
                 g.stroke();
-                g.fillText(i + 1, xa + 4, y2 + 3);
+                lab(i, ta, tb, xa + 4, y2 + 3);
               };
             /* NT: the same bells as boxes only (their curve removed, user 23 Dec 2026), the number over the box */
             /* xO: a time out of the view too, a slot per candle, so a
@@ -8088,7 +8096,7 @@
               if (!open) g.closePath();
               g.stroke();
               g.font = "bold 17px system-ui,sans-serif";
-              g.fillText(i + 1, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
+              lab(i, a, b, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
               /* known at the 3rd half hour's close (CU: its own time); a day's first: at once */
               if (i && kn >= gA.c.t && kn <= gZ.c.t + iv) tris.push([xAt(kn), yP, col, m > 0 ? -1 : 1]);
             }, tris = [];
