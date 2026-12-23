@@ -574,7 +574,7 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it (in brackets: the zigzag nodes inside its time, counted once confirmed before its end) and a triangle in its colour (up on green) with a dotted vertical line where it was known live (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it (in brackets: the zigzag nodes inside its time, counted once confirmed before its end) and a triangle in its colour (up on green) at the close that found it, with a dotted vertical line there (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
@@ -8099,7 +8099,7 @@
               g.font = "bold 17px system-ui,sans-serif";
               lab(i, a, b, Math.max(xa, x0) + 4, y2 - top < 20 ? y2 + 4 : y2 - 18);
               /* known at the 3rd half hour's close (CU: its own time); a day's first: at once */
-              if (i && kn >= gA.c.t && kn <= gZ.c.t + iv) tris.push([xAt(kn), yP, col, m > 0 ? -1 : 1]);
+              if (i && kn >= gA.c.t && kn <= gZ.c.t + iv) { const kc = geoAt(kn - 1000); tris.push([xAt(kn), kc ? Y(kc.c.c) : yP, col, m > 0 ? -1 : 1]); }  // at the close that found it
             }, tris = [];
             if (neat || showB2)
               for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
