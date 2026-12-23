@@ -486,7 +486,7 @@
         ><span id="st">connecting</span></span
       >
       <span id="volTx" title="Today's vol"></span>
-      <span id="ivTx" title="BTC options on Deribit, read each hour on this computer (only when the page is opened from it): IV = 30-day at-the-money implied vol (%, a year); pts/day = IV / sqrt(365) x the price: the options' expected daily move (one standard deviation); x vol = that over our vol, usually 5.2-5.9x (2023-26 medians): lower = options calm against our vol, higher = options expect more; skew = 25-delta put IV minus call IV (+: puts dearer, downside protection in demand)"></span>
+      <span id="ivTx" title="BTC options on Deribit, read each hour on this computer (only when the page is opened from it): IV = 30-day at-the-money implied vol (%, a year); pts/day = IV / sqrt(365) x the price: the options' expected daily move (one standard deviation); x vol = that over our vol, usually 5.2-5.9x (2023-26 medians): lower = options calm against our vol, higher = options expect more; RR = 25-delta risk reversal, call IV minus put IV, as markets quote it (−: puts dearer, downside protection in demand; +: calls dearer)"></span>
       <button id="ctlTog" title="Hide / show the toggles">▾</button>
       <span id="tabs"></span>
       <button
@@ -574,7 +574,7 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) only, each with its curve shaded, its mean dashed, its number over it and a triangle in its colour (up on green) with a dotted vertical line where it was known live (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it and a triangle in its colour (up on green) with a dotted vertical line where it was known live (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
@@ -3799,9 +3799,13 @@
         dbBox = document.createElement("div");
         dbBox.style.cssText = "position:fixed;z-index:40;width:min(480px,96vw);border:1px solid #8886;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003";
         /* the board takes no click: once clicked it would keep the keyboard, and Alt+R with it */
-        dbBox.innerHTML = '<div style="height:11px;background:#8883;cursor:move;touch-action:none"></div><iframe src="http://127.0.0.1:5180/" title="Board" tabindex="-1" style="display:block;width:100%;height:200px;border:0;pointer-events:none"></iframe>';
+        dbBox.innerHTML = '<div style="position:relative;height:34px;background:#eceae6;cursor:move;touch-action:none"><canvas style="display:block;width:80px;height:34px"></canvas><button title="Fold: only today\'s PnL and the position / unfold" style="all:unset;position:absolute;right:6px;top:4px;z-index:1;padding:1px 9px;font:15px system-ui;line-height:22px;cursor:pointer;border:1px solid #8886;border-radius:4px;background:#fff;color:#333">' + (dbFold ? "▸" : "▾") + '</button></div><iframe src="http://127.0.0.1:5180/" title="Board" tabindex="-1" scrolling="no" style="display:block;width:100%;height:' + (dbFold ? 56 : 200) + 'px;border:0;pointer-events:none"></iframe>';
         document.body.append(dbBox);
-        const bar = dbBox.firstChild;
+        const bar = dbBox.firstChild, cv = bar.firstChild, fb = bar.lastChild;
+        cv.width = 80 * devicePixelRatio; cv.height = 34 * devicePixelRatio;
+        fb.onpointerdown = (e) => e.stopPropagation();
+        fb.onclick = () => { dbFold = !dbFold; localStorage.dbFold = dbFold ? 1 : ""; fb.textContent = dbFold ? "▸" : "▾"; dbFit(); };
+        schedule();
         bar.onpointerdown = (e) => {
           const r = dbBox.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
           bar.setPointerCapture(e.pointerId);
@@ -3811,9 +3815,23 @@
         dbBox.hidden = !showDB;
         dbPlace();
       }
+      /* folded: only the board's header (today's PnL, position, price) */
+      let dbFold = !!localStorage.dbFold, dbH = 200, dbTips = [];
+      function dbFit() { if (dbBox) dbBox.lastChild.style.height = (dbFold ? 56 : Math.min(600, Math.ceil(dbH))) + "px"; }
       addEventListener("message", (e) => {
-        if (dbBox && e.source === dbBox.lastChild.contentWindow && e.data.dbH > 0) dbBox.lastChild.style.height = Math.min(600, Math.ceil(e.data.dbH)) + "px";
+        if (dbBox && e.source === dbBox.lastChild.contentWindow && e.data.dbH > 0) (dbH = e.data.dbH), dbFit();
       });
+      /* T / L / F dials: drawn in the board's top bar while the board is shown, else on the chart */
+      function dbDial() {
+        if (!dbBox || dbBox.hidden) return null;
+        return { g: dbBox.firstChild.firstChild.getContext("2d"), hit: (o) => dbTips.push(o.tx) };
+      }
+      function dbDialStart() {
+        const b = dbDial();
+        dbTips = [];
+        if (b) b.g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0), b.g.clearRect(0, 0, 80, 34);
+      }
+      function dbDialEnd() { if (dbDial()) dbBox.firstChild.firstChild.title = dbTips.join("\n"); }
       addEventListener("resize", () => dbBox && dbPlace());
       setInterval(dbTick, 30000);
       function setShowDB(v) {
@@ -3821,6 +3839,7 @@
         $("dbTog").hidden = !dbLocal;
         $("dbTog").className = showDB ? "a" : "";
         if (dbBox) dbBox.hidden = !showDB;
+        schedule();
       }
       function setShowGP(v) {
         showGP = !!v;
@@ -3934,7 +3953,7 @@
       /* the options' IV and skew beside the vol; IV as points a day = one standard deviation of a day's move (index in FDUSD) */
       function ivText() {
         const r = gwRows[gwRows.length - 1], ip = r && r[5] > 0 && r[4] > 0 ? (r[5] / 100 / Math.sqrt(365)) * r[4] : 0;
-        $("ivTx").textContent = ip ? `IV ${r[5]}% = ${Math.round(ip)} pts/day (${volN > 0 ? (ip / volN).toFixed(1) + "x vol, " : ""}skew ${r[6] > 0 ? "+" : ""}${r[6]})` : "";
+        $("ivTx").textContent = ip ? `IV ${r[5]}% = ${Math.round(ip)} pts/day (${volN > 0 ? (ip / volN).toFixed(1) + "x vol, " : ""}RR ${r[6] < 0 ? "+" : r[6] > 0 ? "−" : ""}${Math.abs(r[6])})` : "";  // 25-delta risk reversal, the market's sign: call IV - put IV (recorded as put - call)
       }
       async function gwTick() {
         if (!/^(file:|https?:\/\/(localhost|127\.0\.0\.1)[:/])/.test(location.href)) return;
@@ -8037,8 +8056,7 @@
                 g.stroke();
                 g.fillText(i + 1, xa + 4, y2 + 3);
               };
-            /* NT: the same bells, shaded (a curve: 1.8 h wide, 45% of
-               a short box), the number over the box */
+            /* NT: the same bells as boxes only (their curve removed, user 23 Dec 2026), the number over the box */
             /* xO: a time out of the view too, a slot per candle, so a
                bell slides off with them and never resizes */
             const gA = geo[0], gZ = geo[geo.length - 1],
@@ -8050,18 +8068,8 @@
             const nice1 = (i, a, b, p, m, open, sg, kn = a + 54e5) => {
               const xa = xO(a), xb = xO(Math.min(b, NOW())), q = 1.96 * sg,
                 y2 = Y(p + q), y3 = Y(p - q), yP = Math.round(Y(p)) + 0.5,
-                wB = sw * Math.min(0.45 * (b - a), 648e4) / iv,
                 col = m > 0 ? "#0a7f2e" : m < 0 ? "#000" : "#6b7684";
               if (xb <= Math.max(xa, x0) || a > gZ.c.t) return;
-              g.fillStyle = m > 0 ? "rgba(10,127,46,.15)" : "rgba(0,0,0,.16)";
-              g.beginPath();
-              g.moveTo(xa, y2);
-              for (let k = 0; k <= 40; k++) {
-                const z = 1.96 - k * 0.098;
-                g.lineTo(xa + wB * Math.exp(-z * z / 2), Y(p + z * sg));
-              }
-              g.lineTo(xa, y3);
-              g.fill();
               g.strokeStyle = g.fillStyle = col;
               g.lineWidth = 1;
               g.setLineDash([4, 2]);
@@ -8552,39 +8560,27 @@
             g.restore();
           }
           /* DIAL / QM / FR: three small dials in a row at the top left of the profiles, their line on hover (gHit) */
-          if (cfg.main) gHit = [];
-          /* DIAL: the strip under the candles (each with the dial known at its open) and the dial now */
+          if (cfg.main) (gHit = []), dbDialStart();
+          /* DIAL: the dial now (the strip under the candles removed, user 23 Dec 2026) */
           if (showDial && cfg.main && m4D.length) {
             const col = (v) => { const z = v < 50 ? [213, 0, 0] : [0, 161, 82], k = Math.abs(v - 50) / 50; return "rgb(" + [158, 158, 158].map((q, i) => Math.round(q + (z[i] - q) * k)).join() + ")"; };
-            if (!side && geo.length > 1) {
-              g.save();
-              g.beginPath();
-              g.rect(x0, top, px0 - x0, bot - top);
-              g.clip();
-              geo.forEach((o, i) => {
-                const v = dialAt(o.c.t);
-                if (v === null) return;
-                g.fillStyle = col(v);
-                g.fillRect(o.x, bot - 7, (i < geo.length - 1 ? geo[i + 1].x : o.x + sw) - o.x + 0.5, 7);
-              });
-              g.restore();
-            }
             g.save();
             g.beginPath();
             g.rect(1, top, tpoW ? pL - 2 : 0, botV - top);
             g.clip();
             const v = dialAt(NOW()), w = dialAt(NOW() - 7 * 864e5);
-            if (v !== null && tpoW) {
-              const X = 12, Y0 = top + 13, R = 8, an = (q) => Math.PI * (1 + q / 100);
-              g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
-              g.lineWidth = 3;
-              for (let q = 0; q < 100; q += 5) { g.strokeStyle = col(q + 2.5); g.beginPath(); g.arc(X, Y0, R, an(q), an(q + 5) + 0.02); g.stroke(); }
-              const ray = (q, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(q)), Y0 + a * Math.sin(an(q))); g.lineTo(X + b * Math.cos(an(q)), Y0 + b * Math.sin(an(q))); g.stroke(); };
+            const B = dbDial(), G = B ? B.g : g, hit = B ? B.hit : (o) => gHit.push(o);
+            if (v !== null && (tpoW || B)) {
+              const X = 12, Y0 = B ? 13 : top + 13, R = 8, an = (q) => Math.PI * (1 + q / 100);
+              G.lineWidth = 5; G.strokeStyle = "#fff"; G.beginPath(); G.arc(X, Y0, R, Math.PI, 0); G.stroke();
+              G.lineWidth = 3;
+              for (let q = 0; q < 100; q += 5) { G.strokeStyle = col(q + 2.5); G.beginPath(); G.arc(X, Y0, R, an(q), an(q + 5) + 0.02); G.stroke(); }
+              const ray = (q, a, b, l, c) => { G.strokeStyle = c; G.lineWidth = l; G.beginPath(); G.moveTo(X + a * Math.cos(an(q)), Y0 + a * Math.sin(an(q))); G.lineTo(X + b * Math.cos(an(q)), Y0 + b * Math.sin(an(q))); G.stroke(); };
               ray(60, R - 3, R + 3, 1, "#222"); ray(v, 0, R + 1, 3, "#fff"); ray(v, 0, R + 1, 1.5, col(v));
-              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(v); g.fillText("T", X, Y0 + 2); g.font = "8px ui-monospace,Menlo,monospace"; g.fillText(String(v), X, Y0 + 11);  /* its figure under it */ g.textAlign = "left";
+              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(v); G.fillText("T", X, Y0 + 2); G.font = "8px ui-monospace,Menlo,monospace"; G.fillText(String(v), X, Y0 + 11);  /* its figure under it */ G.textAlign = "left";
               /* on hover: the dial, 7 days ago, the day's share to hold (the dial at 00:00 UTC; none until that close is in) and the day before's */
               const d0 = dayOf(NOW()), lh = loudAt(d0), ly = loudAt(d0 - 864e5), h = lh ? 50 : dialAt(d0), y = ly ? 50 : dialAt(d0 - 864e5);
-              gHit.push({ x: X, y: Y0 - 4, tx: "trend dial " + v + " of 100" + (w === null ? "" : ", 7 days ago " + w) +
+              hit({ x: X, y: Y0 - 4, tx: "trend dial " + v + " of 100" + (w === null ? "" : ", 7 days ago " + w) +
                 (y !== null && m4D[m4D.length - 1][0] >= d0 ? "; hold " + h + "% today" + (lh ? " (loud market: half, not the dial's " + dialAt(d0) + "%)" : "") + ", was " + y + "%" : "") });
             }
             g.restore();
@@ -8615,39 +8611,41 @@
             g.rect(1, top, tpoW ? pL - 2 : 0, botV - top);
             g.clip();
             g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "left"; g.lineJoin = "round";
-            if (q && tpoW) {
-              const X = 12 + (showDial && m4D.length ? 22 : 0), Y0 = top + 13, R = 8, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
-              g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
-              g.lineWidth = 3;
-              for (const z of [1, 0]) { g.strokeStyle = col(z); g.beginPath(); g.arc(X, Y0, R, an(z ? 0 : 0.5), an(z ? 0.5 : 1)); g.stroke(); }
-              const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
+            const B = dbDial(), G = B ? B.g : g, hit = B ? B.hit : (o) => gHit.push(o);
+            if (q && (tpoW || B)) {
+              const X = 12 + (showDial && m4D.length ? 22 : 0), Y0 = B ? 13 : top + 13, R = 8, p = Math.min(1, q[2] / q[3] / 2), an = (k) => Math.PI * (1 + k);
+              G.lineWidth = 5; G.strokeStyle = "#fff"; G.beginPath(); G.arc(X, Y0, R, Math.PI, 0); G.stroke();
+              G.lineWidth = 3;
+              for (const z of [1, 0]) { G.strokeStyle = col(z); G.beginPath(); G.arc(X, Y0, R, an(z ? 0 : 0.5), an(z ? 0.5 : 1)); G.stroke(); }
+              const ray = (k, a, b, l, c) => { G.strokeStyle = c; G.lineWidth = l; G.beginPath(); G.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); G.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); G.stroke(); };
               ray(0.5, R - 3, R + 3, 1, "#222"); ray(p, 0, R + 1, 3, "#fff"); ray(p, 0, R + 1, 1.5, col(p < 0.5 ? 1 : 0));
-              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(q[1]); g.fillText("L", X, Y0 + 2); g.font = "8px ui-monospace,Menlo,monospace"; g.fillText(String((q[2] * 100).toFixed(2)), X, Y0 + 11);  /* its figure under it */ g.textAlign = "left";
+              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(q[1]); G.fillText("L", X, Y0 + 2); G.font = "8px ui-monospace,Menlo,monospace"; G.fillText(String((q[2] * 100).toFixed(2)), X, Y0 + 11);  /* its figure under it */ G.textAlign = "left";
               /* on hover: the state, since when, the hourly vol now and the quiet limit */
-              gHit.push({ x: X, y: Y0 - 4, tx: (q[1] ? "QUIET market" : "LOUD market") + (since ? " since " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "") +
+              hit({ x: X, y: Y0 - 4, tx: (q[1] ? "QUIET market" : "LOUD market") + (since ? " since " + new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "") +
                 ", volatility " + (q[2] * 100).toFixed(2) + "% an hour, quiet under " + (q[3] * 100).toFixed(2) + "%" });
             }
             g.restore();
           }
           /* FR: the funding dial under QM's (top left of the profiles) */
-          if (showFR && cfg.main && frK.length && tpoW) {
-            const f = frAt(NOW());
+          if (showFR && cfg.main && frK.length && (tpoW || dbDial())) {
+            const f = frAt(NOW()), B = dbDial(), G = B ? B.g : g, hit = B ? B.hit : (o) => gHit.push(o);
             if (f) {
-              const X = 12 + (showDial && m4D.length ? 22 : 0) + (showQM && m4Q.length ? 22 : 0), Y0 = top + 13, R = 8, an = (k) => Math.PI * (1 + k / 100),
+              const X = 12 + (showDial && m4D.length ? 22 : 0) + (showQM && m4Q.length ? 22 : 0), Y0 = B ? 13 : top + 13, R = 8, an = (k) => Math.PI * (1 + k / 100),
                 col = (k) => k >= 80 ? "#6a1b9a" : k <= 20 ? "#00838f" : "#555", pc = (x) => (x * 100).toFixed(4) + "%";
-              g.save(); g.beginPath(); g.rect(1, top, pL - 2, botV - top); g.clip();
-              g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.arc(X, Y0, R, Math.PI, 0); g.stroke();
-              g.lineWidth = 3;
-              for (let k = 0; k < 100; k += 20) { g.strokeStyle = col(k + 10); g.beginPath(); g.arc(X, Y0, R, an(k), an(k + 20) + 0.02); g.stroke(); }
-              const ray = (k, a, b, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); g.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); g.stroke(); };
+              G.save(); G.beginPath(); G.rect(1, top, pL - 2, botV - top); G.clip();
+              G.lineWidth = 5; G.strokeStyle = "#fff"; G.beginPath(); G.arc(X, Y0, R, Math.PI, 0); G.stroke();
+              G.lineWidth = 3;
+              for (let k = 0; k < 100; k += 20) { G.strokeStyle = col(k + 10); G.beginPath(); G.arc(X, Y0, R, an(k), an(k + 20) + 0.02); G.stroke(); }
+              const ray = (k, a, b, l, c) => { G.strokeStyle = c; G.lineWidth = l; G.beginPath(); G.moveTo(X + a * Math.cos(an(k)), Y0 + a * Math.sin(an(k))); G.lineTo(X + b * Math.cos(an(k)), Y0 + b * Math.sin(an(k))); G.stroke(); };
               ray(f[3], R - 3, R + 3, 1.5, "#e65100"); ray(f[1], 0, R + 1, 3, "#fff"); ray(f[1], 0, R + 1, 1.5, col(f[1]));
-              g.font = "bold 9px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = col(f[1]); g.fillText("F", X, Y0 + 2); g.font = "8px ui-monospace,Menlo,monospace"; g.fillText(String(f[1]), X, Y0 + 11);  /* its figure under it */ g.textAlign = "left";
+              G.font = "bold 9px ui-monospace,Menlo,monospace"; G.textAlign = "center"; G.textBaseline = "top"; G.fillStyle = col(f[1]); G.fillText("F", X, Y0 + 2); G.font = "8px ui-monospace,Menlo,monospace"; G.fillText(String(f[1]), X, Y0 + 11);  /* its figure under it */ G.textAlign = "left";
               /* on hover: the 7-day funding a payment, its rank in the past year, the last payment, who pushes */
-              gHit.push({ x: X, y: Y0 - 4, tx: "funding 7d " + pc(f[0]) + " / 8h, higher than " + f[1] + "% of the year, last " + pc(f[2]) +
+              hit({ x: X, y: Y0 - 4, tx: "funding 7d " + pc(f[0]) + " / 8h, higher than " + f[1] + "% of the year, last " + pc(f[2]) +
                 (f[0] > 1e-4 ? ", longs pushing" : f[0] < 1e-4 ? ", shorts pushing" : "") });
-              g.restore();
+              G.restore();
             }
           }
+          if (cfg.main) dbDialEnd();
           /* DR: the 09:30 New York range, its confirmation and where the
              pullback and the extension usually end (DR_T); closed 5m
              candles only, the real ones once the session is over */
@@ -8965,17 +8963,7 @@
               g.restore();
             }
           }
-          /* IB: each close in the live bell box (centre known at that close, +- 1.53 day vols): green centre, red edge, purple out */
-          if (showIB && cfg.main && !side && geo.length) {
-            g.save(); g.globalAlpha = 0.9; g.beginPath(); g.rect(x0, top, px0 - x0, bot - top); g.clip();
-            for (const o of geo) {
-              const cl = ibC(o.c);
-              if (!cl) continue;
-              g.fillStyle = cl;
-              g.fillRect(o.x, bot - 14, Math.max(1, o.w), 6);  // over the DIAL strip
-            }
-            g.restore();
-          }
+          /* IB: its strip under the candles removed (user 23 Dec 2026); the candles keep its colours */
           /* ZK: each ZFB pivot break, at the broken pivot's price on the breaking candle, joined by a solid blue line (VWAP's width), drawn past the screen's edges */
           if (showZK && cfg.main && !side && geo.length && arr.length) {
             const pv = zfbPiv(arr).filter((q) => q.kn != null).sort((a, b) => a.kn - b.kn), at = new Map(geo.map((o) => [o.c.t, o])), pts = [];
