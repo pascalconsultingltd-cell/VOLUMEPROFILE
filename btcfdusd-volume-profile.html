@@ -486,7 +486,7 @@
         ><span id="st">connecting</span></span
       >
       <span id="volTx" title="Today's vol"></span>
-      <span id="ivTx" title="BTC options on Deribit, read each hour on this computer (only when the page is opened from it): IV = 30-day at-the-money implied vol (%, a year); skew = 25-delta put IV minus call IV (+: puts dearer, downside protection in demand)"></span>
+      <span id="ivTx" title="BTC options on Deribit, read each hour on this computer (only when the page is opened from it): IV = 30-day at-the-money implied vol (%, a year); pts/day = IV / sqrt(365) x the price: the options' expected daily move (one standard deviation); x vol = that over our vol, usually 5.2-5.9x (2023-26 medians): lower = options calm against our vol, higher = options expect more; skew = 25-delta put IV minus call IV (+: puts dearer, downside protection in demand)"></span>
       <button id="ctlTog" title="Hide / show the toggles">▾</button>
       <span id="tabs"></span>
       <button
@@ -3931,13 +3931,17 @@
         gwTick(); schedule();
       }
       /* GW: the hourly gamma walls served by the board's server (ts s, call wall, put wall, zero gamma, index) */
+      /* the options' IV and skew beside the vol; IV as points a day = one standard deviation of a day's move (index in FDUSD) */
+      function ivText() {
+        const r = gwRows[gwRows.length - 1], ip = r && r[5] > 0 && r[4] > 0 ? (r[5] / 100 / Math.sqrt(365)) * r[4] : 0;
+        $("ivTx").textContent = ip ? `IV ${r[5]}% = ${Math.round(ip)} pts/day (${volN > 0 ? (ip / volN).toFixed(1) + "x vol, " : ""}skew ${r[6] > 0 ? "+" : ""}${r[6]})` : "";
+      }
       async function gwTick() {
         if (!/^(file:|https?:\/\/(localhost|127\.0\.0\.1)[:/])/.test(location.href)) return;
         try {
           const t = await (await fetch("http://127.0.0.1:5180/gw")).text();
           gwRows = t.trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
-          const r = gwRows[gwRows.length - 1];  // the options' IV and skew, beside the vol
-          $("ivTx").textContent = r && r[5] > 0 ? `IV ${r[5]}% skew ${r[6] > 0 ? "+" : ""}${r[6]}` : "";
+          ivText();
           if (showGW) schedule();
         } catch {}
       }
@@ -5624,7 +5628,7 @@
            */
           if (!volFile) volN = volOfDay(dayOf(Date.now())) || volN;
           if ($("volTx").textContent !== "vol " + volN)
-            $("volTx").textContent = "vol " + volN;
+            ($("volTx").textContent = "vol " + volN), ivText();
           /* the vol known on that day */
           const volFor = (dS) => volOfDay(dS) || volN;
 
