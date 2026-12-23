@@ -3787,17 +3787,18 @@
       /* DB: the board of 127.0.0.1:5180 in a frame, only on a page opened from this computer; looked for every 30 s until it answers */
       const dbLocal = /^(file:|https?:\/\/(localhost|127\.0\.0\.1)[:/])/.test(location.href);
       let dbBox = null;
+      const DBZ = 0.667;  // the board at 2/3 size (user, 23 Dec 2026)
       function dbPlace() {
         const p = dbPos || [0.2, 0.12];
-        dbBox.style.left = Math.max(0, Math.min(innerWidth - dbBox.offsetWidth, p[0] * innerWidth)) + "px";
-        dbBox.style.top = Math.max(0, Math.min(innerHeight - 40, p[1] * innerHeight)) + "px";
+        dbBox.style.left = Math.max(0, Math.min(innerWidth - dbBox.offsetWidth * DBZ, p[0] * innerWidth)) / DBZ + "px";  // zoomed box: its left / top count in its own (zoomed) pixels
+        dbBox.style.top = Math.max(0, Math.min(innerHeight - 40, p[1] * innerHeight)) / DBZ + "px";
       }
       async function dbTick() {
         if (!dbLocal || !showDB || dbBox) return;
         try { await fetch("http://127.0.0.1:5180/", { mode: "no-cors" }); } catch { return; }
         if (dbBox) return;
         dbBox = document.createElement("div");
-        dbBox.style.cssText = "position:fixed;z-index:40;width:min(560px,96vw);border:1px solid #8886;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003";
+        dbBox.style.cssText = "position:fixed;z-index:40;zoom:" + DBZ + ";width:min(560px,96vw);border:1px solid #8886;border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003";
         /* the board takes no click: once clicked it would keep the keyboard, and Alt+R with it */
         dbBox.innerHTML = '<div style="position:relative;height:56px;background:#eceae6;cursor:move;touch-action:none"><canvas style="display:block;width:480px;height:56px"></canvas><button title="Fold: only today\'s PnL and the position / unfold" style="all:unset;position:absolute;right:6px;top:14px;z-index:1;padding:1px 9px;font:15px system-ui;line-height:22px;cursor:pointer;border:1px solid #8886;border-radius:4px;background:#fff;color:#333">' + (dbFold ? "▸" : "▾") + '</button></div><iframe src="http://127.0.0.1:5180/" title="Board" tabindex="-1" scrolling="no" style="display:block;width:100%;height:' + (dbFold ? 56 : 200) + 'px;border:0;pointer-events:none"></iframe>';
         document.body.append(dbBox);
@@ -9434,7 +9435,7 @@
               }
               const col = o.buy ? "#56b4e9" : "#e69f00";
               g.strokeStyle = g.fillStyle = col;
-              g.lineWidth = Math.max(1.5, (10 * o.qty) / mq);
+              g.lineWidth = Math.max(1, (4 * o.qty) / mq);  // slimmer (user, 23 Dec 2026)
               g.globalAlpha = ended ? 0.55 : 0.9;
               g.setLineDash([]);
               g.beginPath();
@@ -9486,7 +9487,7 @@
               }
               const col = o.buy ? "#56b4e9" : "#e69f00";
               g.strokeStyle = g.fillStyle = col;
-              g.lineWidth = Math.max(1.5, (10 * o.qty) / mq);
+              g.lineWidth = Math.max(1, (4 * o.qty) / mq);  // slimmer (user, 23 Dec 2026)
               g.globalAlpha = ended ? 0.55 : 0.9;
               g.beginPath();
               g.moveTo(xs, y);
