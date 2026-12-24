@@ -581,7 +581,7 @@
               ><button
                 id="ibTog"
                 class="a"
-                title="IB: a strip at the bottom of the chart, over the DIAL one, one cell per candle: where its close sat in the time bell's box as known at that close (the open bell's centre at that moment +- 1.53 day vols). Green at the centre, yellow halfway, red at the edge, purple beyond it. In the neat view (NT) the bars too; the live one stays grey until it closes. Never changed after"
+                title="IB: a strip at the bottom of the chart, over the DIAL one, one cell per candle: where its close sat in the time bell's box as known at that close (the open bell's centre at that moment +- 1.53 day vols). Green inside the box's inner two thirds, orange in its outer third, red outside the box, black more than a day vol outside it. In the neat view (NT) the bars too; the live one stays grey until it closes. Never changed after"
               >
                 IB
               </button
@@ -8312,7 +8312,7 @@
             g.fillStyle = "#787b86";
             g.fillText("loading", x0 + 6, top + 14);
           }
-          /* IB: a closed candle's colour by its close in the live bell box (centre known at that close, +- 1.53 day vols): green centre, red edge, purple out; null while live */
+          /* IB: a closed candle's colour by its close in the live bell box (centre known at that close, +- 1.53 day vols): green inside, orange in the box's outer third, red out, black over a day vol out; null while live */
           const ibIv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
             ibU = (c) => {
               const te = c.t + ibIv, d = dayOf(c.t), tb = timeBells(d), L = tb && tb.lv, v = volOfDay(d);
@@ -8321,7 +8321,7 @@
               while (i < j) { const m = (i + j + 1) >> 1; if (L[m][0] <= te) i = m; else j = m - 1; }
               return Math.abs(c.c - L[i][1]) / (1.96 / 1.2816 * v);
             },
-            ibC = (c) => { const u = ibU(c); return u === null ? null : u > 1 ? "#6a1b9a" : `hsl(${Math.round(120 * (1 - u))},75%,42%)`; };
+            ibC = (c) => { const u = ibU(c); return u === null ? null : u > 1 + 1.2816 / 1.96 ? "#000000" : u > 1 ? "#d50000" : u >= 2 / 3 ? "#ef6c00" : "#089981"; };  // u in half boxes: a day vol is 1.2816 / 1.96 of one
           const bigs = !zOk ? new Map() : bigFlags(
             arr,
             Math.max(0, arr.length - off - N),
