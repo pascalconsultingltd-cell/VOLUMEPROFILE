@@ -354,6 +354,10 @@
       #tabs {
         display: none !important;
       }
+      /* phone: no pane under the chart */
+      body.phone #subs {
+        display: none;
+      }
       body.phone #rpTog {
         display: none !important;
       }
@@ -587,7 +591,7 @@
               </button
               ><button
                 id="gzTog"
-                class="a"
+                class=""
                 title="GZ: after each ZFB pivot break (a close above the latest known zigzag high = up, below the latest low = down), a triangle at the first closed candle that is green on IB (its close within a third of the way from the live bell centre to its box edge): up blue under the bar for up, down red over it for down. One per break, known at that close, never changed after"
               >
                 GZ
@@ -601,7 +605,7 @@
               </button
               ><button
                 id="zkTog"
-                class="a"
+                class=""
                 title="ZK: a point at each ZFB pivot break (a close above the latest known zigzag high = up break, below the latest low = down break), at the broken level on that candle, joined by a solid blue line. Known at that close, never changed after"
               >
                 ZK
@@ -667,7 +671,7 @@
               </button
               ><button
                 id="jvTog"
-                class="a"
+                class=""
                 title="JV: the live vol, in points, as a pane under the chart. Grey: the day's vol, the base. Magenta: the day's vol lifted at each jump (the JP bars) by its size squared, the lift fading at two speeds (60 min and 48 h), and lifted while price is within 0.5 vol of the time bell's box edge or beyond it (the box: the bell's centre as known at the last half hour's close +- 1.53 day vols), and lifted the further price is from V2; with no jump left and price at V2, well inside the box, it is the day's vol. Blue: the day's vol x the usual vol of the UTC hours ahead (weekday / weekend, measured on 2024) x a boost from each closed BTCUSDT 5m move against its usual size, fading at 20 min and 12 h; at a usual moment it is the day's vol. Each is the vol expected over the next hour, known at each 5m close, never changed after. Empty over the first day loaded (the slow fade needs it)"
               >
                 JV
@@ -715,7 +719,7 @@
               </button
               ><button
                 id="orTog"
-                class="a"
+                class=""
                 title="OR: the break of the New York opening range, 09:30 - 09:35 (14:30 - 14:35 London, 13:30 the weeks their clocks differ), every day, weekends too (no stock market open then), on BTCUSDT 1s closes (put in FDUSD by the ratio at 09:35). Blue box: the range. Triangle: the first close beyond it before 12:00, in that direction. Red / green zones and lines: the range's height against it (stop, about the far side of the range) and twice that with it (target), both from the entry. Dot: where the first of the two was reached, or the price at 16:00 (green: target, red: stop, grey: neither). Click: on / off"
               >
                 OR
@@ -947,9 +951,9 @@
       <div id="subs">
         <div id="oiPane" class="subp" title="OI: open interest, BTCUSDT perpetual (BTC)"><canvas id="coi"></canvas></div>
         <div id="tdPane" class="subp" title="TD: taker delta, BTCUSDT perpetual (BTC)"><canvas id="ctd"></canvas></div>
-        <div id="toPane" class="subp on" title="TO: share of the open interest moved on taker buys, rolling 24h (%)"><canvas id="cto"></canvas></div>
+        <div id="toPane" class="subp" title="TO: share of the open interest moved on taker buys, rolling 24h (%)"><canvas id="cto"></canvas></div>
         <div id="iPane" class="subp" title="I"><canvas id="ci"></canvas></div>
-        <div id="jvPane" class="subp on" title="JV: live vol (points). Grey = the day's vol; magenta = lifted at the jumps, near the bell box edge and away from V2; blue = from every 5m move and the hour"><canvas id="cjv"></canvas></div>
+        <div id="jvPane" class="subp" title="JV: live vol (points). Grey = the day's vol; magenta = lifted at the jumps, near the bell box edge and away from V2; blue = from every 5m move and the hour"><canvas id="cjv"></canvas></div>
       </div>
     </main>
     <div id="toast"></div>
@@ -3419,7 +3423,7 @@
         /* DR: the 09:30 New York range and its usual pullback / extension */
         showDR = false,
         /* OR: the break of the 09:30 - 09:35 New York range */
-        showOR = true,
+        showOR = false,
         /* GAP: US session close (16:00 NY) to the next open (09:30 NY) */
         showGP = false,
         /* M40: price against its 40-day average, 1% margin */
@@ -3492,7 +3496,7 @@
          last half hour's close +- 1.53 day vols): near = 1 at the edge, fading to 0 at 0.5 vol from it; out = 1 beyond it;
          z = the BTCUSDT close's distance from V2 (built here from the BTCUSDT 5m candles) in day vols.
          jvM: 5m close time -> [blue, day vol, magenta]; nothing over the first day loaded */
-      let showJV = true, jvSig = "";
+      let showJV = false, jvSig = "";
       const jvM = new Map(),
         JVP = { T: [20, 720], w: [0.09275, 0.46523, 0.49586], n: 0.881, jT: [60, 2880], j: [0.429, 1.08, 0.0386, 0.334, 0.62, 0.0676, 0.0598], PM: [
           [0.02394, 0.02905, 0.02111, 0.0164, 0.0138, 0.01329, 0.01445, 0.01506, 0.01765, 0.01658, 0.01454, 0.01509, 0.03052, 0.0361, 0.05281, 0.04434, 0.03572, 0.03763, 0.03014, 0.03266, 0.02963, 0.02634, 0.02187, 0.01519],
@@ -3926,7 +3930,7 @@
         $("ibTog").className = showIB ? "a" : "";
         schedule();
       }
-      let showGZ = true;
+      let showGZ = false;
       function setShowGZ(v) {
         showGZ = !!v;
         $("gzTog").className = showGZ ? "a" : "";
@@ -3938,7 +3942,7 @@
         $("zgTog").className = showZG ? "a" : "";
         schedule();
       }
-      let showZK = true;
+      let showZK = false;
       function setShowZK(v) {
         showZK = !!v;
         $("zkTog").className = showZK ? "a" : "";
