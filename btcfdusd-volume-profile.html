@@ -9000,8 +9000,11 @@
           }
           /* GW: each hour's call wall (red), put wall (green), zero gamma (dashed grey), from that hour to the next, the latest on to the right edge, labelled there */
           if (showGW && cfg.main && !side && geo.length && gwRows.length) {
-            const st = geo.length > 1 ? geo[1].x - geo[0].x : sw, iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5;
-            const X = (t) => geo[0].x + geo[0].w / 2 + ((t - geo[0].c.t) / iv) * st;
+            /* by each candle's own place (as OR): the lines stay on their candles when the chart is moved */
+            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
+              X = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
+                : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
+                : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })();
             g.save(); g.beginPath(); g.rect(x0, top, px0 - x0, bot - top); g.clip(); g.lineWidth = 2; g.font = "11px sans-serif";
             [[1, "#d50000", "CW"], [2, "#2e7d32", "PW"], [3, "#888", "ZG"]].forEach(([k, cl, nm]) => {
               g.strokeStyle = g.fillStyle = cl; g.setLineDash(k === 3 ? [6, 4] : []); g.beginPath();
