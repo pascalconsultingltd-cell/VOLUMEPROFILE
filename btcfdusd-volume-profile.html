@@ -852,13 +852,13 @@
                 SW
               </button></span></span
         ></span>
-        <span class="grp" title="Algos: the marks of ax.js on the main chart, one button per name"
+        <span class="grp" title="Algos: where each order rule would have filled over the last 3 days and today"
           ><span class="ttl"
             ><span class="lbl">Algos</span
             ><span
               id="axNames"
               class="box"
-              title="One button per name in ax.js. A filled dot with a yellow ring: an order done, at its time and price (green a buy, red a sell). A ring: a mark of its rule, bigger for a bigger share. Click: on and picked (the others fade, its words show underneath); click the picked one: off. Faint: nothing in the days shown"
+              title="One button per order rule. On the main chart, a dot where it would have filled over the last 3 days and today: red a sale, green a buy, bigger for a bigger share of the size. Click: on and picked (the others fade, its rule shows underneath); click the picked one: off"
             ></span
             ><span id="axNote"></span></span
         ></span>
@@ -4487,21 +4487,30 @@
         s.src = "fills.js?t=" + Date.now();
         document.head.appendChild(s);
       }
-      /* Algos: ax.js next to the page (no file: nothing):
-         window.AX = { name: { sim: [[time, 1 buy / -1 sell, price, share]], used: [[time, side, price, qty]], note: words } } */
+      /* Algos: where each order rule would have filled over the last 3 days and today, worked out here from public candles.
+         name: [gate (v none, zb break, zl leg, rng both breaks capped), side (1 a sale), words] */
+      const AXW = " Dots: where a limit at the 5m close would have filled in the 5 minutes after (bigger = a bigger share of the size). Live orders work a ladder each minute, so real fills differ a little.",
+        AXN = {
+          vws: ["v", 1, "Sells the size through the day at the volume's pace: at each 5m close, what the day's volume so far owes is a limit at that close."],
+          vwb: ["v", -1, "Buys the size through the day at the volume's pace: at each 5m close, what the day's volume so far owes is a limit at that close."],
+          vwzbs: ["zb", 1, "The vws sale, only while the close is at or over the last up break's close (a 5m close over the last zigzag high). Under it, it waits; what is owed goes at once when back over. A down leg cancels the break."],
+          vwzbb: ["zb", -1, "The vwb buy, only while the close is at or under the last down break's close (a 5m close under the last zigzag low). Over it, it waits; what is owed goes at once when back under. An up leg cancels the break."],
+          vwzls: ["zl", 1, "The vws sale, only while the close is at or over the close of the bar where the zigzag leg turned up. A down leg ends it."],
+          vwzlb: ["zl", -1, "The vwb buy, only while the close is at or under the close of the bar where the zigzag leg turned down. An up leg ends it."],
+          algrng: ["rng", 0, "vwzbs and vwzbb together from 06:00 UTC: a side never gets more than half the size ahead of the other."],
+        };
       let ax = {},
-        axOff = new Set(),
+        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng"]),
         axSel = null;
       function axChips() {
         const el = $("axNames"),
           a = ax[axSel];
         el.innerHTML = "";
-        Object.entries(ax).forEach(([n, v]) => {
-          const b = document.createElement("button"),
-            has = (v.sim || []).length + (v.used || []).length;
+        Object.keys(AXN).forEach((n) => {
+          const b = document.createElement("button");
           b.textContent = n;
           b.className = axOff.has(n) ? "" : "a";
-          b.style.opacity = has ? 1 : 0.45;
+          b.style.opacity = (ax[n] || []).length ? 1 : 0.45;
           if (n === axSel) b.style.outline = "2px solid #f5b800";
           b.onclick = () => {
             if (axOff.has(n)) axOff.delete(n), (axSel = n);
@@ -4512,25 +4521,111 @@
           };
           el.appendChild(b);
         });
-        $("axNote").textContent = a
-          ? axSel + ": " + (a.note || "") + " " +
-            ((a.used || []).length
-              ? a.used.length + " orders done in the days shown (dot, yellow ring)"
-              : "No order done in the days shown") +
-            ((a.sim || []).length ? "; " + a.sim.length + " marks of its rule (rings)." : ".")
+        $("axNote").textContent = axSel
+          ? axSel + ": " + AXN[axSel][2] + AXW + " " + (a || []).length + " in the days shown."
           : "";
       }
-      function loadAX() {
-        const s = document.createElement("script");
-        s.onload = s.onerror = () => {
-          s.remove();
-          ax = window.AX || {};
+      async function axK(sym, iv, st, en) {
+        const step = { "1m": 6e4, "5m": 3e5, "1d": 864e5 }[iv], out = [];
+        while (st < en) {
+          let j;
+          for (const h of REST) {
+            try {
+              j = await (await fetch(h + "/api/v3/klines?symbol=" + sym + "&interval=" + iv + "&startTime=" + st + "&endTime=" + (en - 1) + "&limit=1000")).json();
+              if (Array.isArray(j)) break;
+            } catch {}
+          }
+          if (!Array.isArray(j)) throw 0;
+          out.push(...j);
+          if (j.length < 1000) break;
+          st = j[j.length - 1][0] + step;
+        }
+        return out;
+      }
+      /* no repaint: a mark once drawn is kept (localStorage); a run only adds later ones, from bars whose next 5 minutes are over */
+      async function loadAX() {
+        try {
+          const DAY = 864e5, M5 = 3e5, now = Date.now(),
+            d0 = Math.floor(now / DAY) * DAY - 3 * DAY, end = Math.floor(now / M5) * M5,
+            [u, f5, m1, dd] = await Promise.all([
+              axK("BTCUSDT", "5m", d0 - 3 * DAY, end), axK(SYM, "5m", d0 - 3 * DAY, end),
+              axK(SYM, "1m", d0, end), axK("BTCUSDT", "1d", d0 - 31 * DAY, Math.floor(now / DAY) * DAY)]),
+            n = u.length, t = u.map((x) => x[0]),
+            [O, H, L, C, V] = [1, 2, 3, 4, 5].map((i) => u.map((x) => +x[i])),
+            f = new Map(f5.map((x) => [x[0], +x[4]])), m = new Map(m1.map((x) => [x[0], [+x[2], +x[3]]])),
+            dv = new Map(dd.map((x) => [x[0], +x[5]])),
+            body = C.map((c, k) => Math.abs(c - O[k])), r = Math.ceil(0.95 * 149 - 1e-9), F = [];
+          /* the zigzag's open leg per bar (the 95 / 150 big-candle zigzag) */
+          let dn = -1, ht = 0, ext = 0;
+          for (let k = 0; k < n; k++) {
+            const way = C[k] < O[k] ? 1 : 0,
+              big = k >= 149 && C[k] !== O[k] &&
+                body[k] > body.slice(k - 149, k + 1).sort((a, b) => a - b)[r] &&
+                V[k] > V.slice(k - 149, k + 1).sort((a, b) => a - b)[r];
+            if (dn === -1) dn = way, (ext = dn ? L[k] : H[k]), (ht = 0.01 * C[k]);
+            if (dn ? L[k] < ext : H[k] > ext) ext = dn ? L[k] : H[k];
+            if (big) {
+              ht = H[k] - L[k];
+              if (way !== dn) dn = way, (ext = dn ? L[k] : H[k]);
+            } else if (dn ? C[k] > ext + ht : C[k] < ext - ht) dn = 1 - dn, (ext = dn ? L[k] : H[k]);
+            F.push(dn ? -1 : 1);
+          }
+          const zb = { 1: null, "-1": null }, zl = { 1: null, "-1": null },
+            R = Object.fromEntries(Object.keys(AXN).map((k) => [k, []]));
+          let ph = Infinity, pl = -Infinity, a = 0, s = 0, day = null, cv = 0, e30 = 1, done = {}, pos = 0;
+          for (let k = 1; k < n; k++) {
+            const fc = f.has(t[k]) ? f.get(t[k]) : C[k];
+            if (F[k] !== F[k - 1]) {
+              if (F[k - 1] > 0) ph = Math.max(...H.slice(a, k));
+              else pl = Math.min(...L.slice(a, k));
+              a = k; zb[-F[k]] = null; if (s === -F[k]) s = 0;
+              zl[F[k]] = fc; zl[-F[k]] = null;
+            }
+            if (C[k] > ph && s !== 1) s = 1, (zb[1] = fc);
+            else if (C[k] < pl && s !== -1) s = -1, (zb[-1] = fc);
+            if (t[k] < d0 || t[k] + 2 * M5 > end) continue;
+            const dS = Math.floor(t[k] / DAY) * DAY;
+            if (dS !== day) {
+              day = dS; cv = 0; pos = 0; done = Object.fromEntries(Object.keys(AXN).map((x) => [x, 0]));
+              done.rs = done.rb = 0;
+              const e = [];
+              for (let x = dS - 30 * DAY; x < dS; x += DAY) if (dv.has(x)) e.push(dv.get(x));
+              e30 = e.reduce((p, q) => p + q, 0) / e.length;
+            }
+            cv += V[k];
+            const c = f.get(t[k]);
+            if (c == null || t[k] - dS >= DAY - M5) continue;
+            const owe = Math.min(1, cv / e30),
+              hit = (sd) => {
+                for (let x = t[k] + M5; x < t[k] + 2 * M5; x += 6e4)
+                  if (m.has(x) && (sd > 0 ? m.get(x)[0] > c : m.get(x)[1] < c)) return x;
+              },
+              open = (g, sd) => g === "v" || ((g = (g === "zl" ? zl : zb)[sd]) != null && sd * (c - g) >= 0);
+            for (const [nm, [g, sd]] of Object.entries(AXN)) {
+              if (g === "rng") {
+                if (t[k] - dS < 6 * 36e5) continue;
+                for (const d of [1, -1]) {
+                  const key = d > 0 ? "rs" : "rb", q = Math.min(owe - done[key], 0.5 + d * pos), x = q > 1e-9 && open("zb", d) && hit(d);
+                  if (x) R[nm].push([x, -d, c, q]), (done[key] += q), (pos -= d * q);
+                }
+              } else {
+                const q = owe - done[nm], x = q > 1e-9 && open(g, sd) && hit(sd);
+                if (x) R[nm].push([x, -sd, c, q]), (done[nm] = owe);
+              }
+            }
+          }
+          let K = {};
+          try { K = JSON.parse(localStorage.getItem("ax-marks-v1")) || {}; } catch {}
+          for (const nm in R) {
+            const old = (K[nm] || []).filter((x) => x[0] >= d0), last = old.length ? old[old.length - 1][0] : 0;
+            K[nm] = old.concat(R[nm].filter((x) => x[0] > last));
+          }
+          try { localStorage.setItem("ax-marks-v1", JSON.stringify(K)); } catch {}
+          ax = K;
           axChips();
           schedule();
-          setTimeout(loadAX, 300000);
-        };
-        s.src = "ax.js?t=" + Date.now();
-        document.head.appendChild(s);
+        } catch {}
+        setTimeout(loadAX, 300000);
       }
       function loadI() {
         const s = document.createElement("script");
@@ -9608,42 +9703,27 @@
             g.restore();
             g.lineWidth = 1;
           }
-          /* Algos: a ring per mark, a filled dot with a yellow ring per done order; the picked name full, the others faint */
+          /* Algos: a dot where the rule would have filled; the picked name full, the others faint */
           if (cfg.main && !side && geo.length) {
-            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
-              at = (t) => {
-                const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
-                return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : null;
-              };
+            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5;
             g.save();
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
             g.setLineDash([]);
+            g.lineWidth = 0.75;
+            g.strokeStyle = "#fff";
             Object.entries(ax).forEach(([n, a]) => {
-              if (axOff.has(n)) return;
-              g.globalAlpha = axSel && axSel !== n ? 0.25 : 1;
-              g.lineWidth = 1.25;
-              const mq = Math.max(1e-9, ...(a.sim || []).map((m) => m[3]));
-              (a.sim || []).forEach(([t, sd, p, q]) => {
-                const x = at(t);
-                if (x == null) return;
-                g.strokeStyle = sd > 0 ? "#0a9a3c" : "#e0162b";
-                g.beginPath();
-                g.arc(x, Y(p), 2 + 4 * Math.sqrt(q / mq), 0, 7);
-                g.stroke();
-              });
-              (a.used || []).forEach(([t, sd, p]) => {
-                const x = at(t);
-                if (x == null) return;
+              if (axOff.has(n) || !AXN[n]) return;
+              g.globalAlpha = axSel && axSel !== n ? 0.2 : 1;
+              const mq = Math.max(1e-9, ...a.map((m) => m[3]));
+              a.forEach(([t, sd, p, q]) => {
+                const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
+                if (!o) return;
                 g.fillStyle = sd > 0 ? "#0a9a3c" : "#e0162b";
                 g.beginPath();
-                g.arc(x, Y(p), 3, 0, 7);
+                g.arc(o.x + o.w * Math.min(1, (t - o.c.t) / iv), Y(p), 1.5 + 3.5 * Math.sqrt(q / mq), 0, 7);
                 g.fill();
-                g.lineWidth = 2;
-                g.strokeStyle = "#f5b800";
-                g.beginPath();
-                g.arc(x, Y(p), 5.5, 0, 7);
                 g.stroke();
               });
             });
@@ -12572,7 +12652,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 109;
+      const DEFAULTS_VER = 110;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12793,8 +12873,8 @@
           setShowGW(st.showGW);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
-        /* Algos: all on by default since version 109 */
-        if (st.dv >= 109 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
+        /* Algos: vwzbs and vwzbb on by default since version 110 */
+        if (st.dv >= 110 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
         if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
         if (st.dv >= 100 && typeof st.showBP === "boolean")
@@ -13401,6 +13481,7 @@
       loadVol();
       loadI();
       loadFills();
+      axChips();
       loadAX();
       {
         const s = document.createElement("script");
