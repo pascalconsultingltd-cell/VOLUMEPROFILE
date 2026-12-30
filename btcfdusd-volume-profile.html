@@ -682,6 +682,13 @@
                 R7D
               </button
               ><button
+                id="rmTog"
+                class="a"
+                title="R1M: the VWAP of the last 30 days (darkest orange, the thickest), BTCUSDT's in FDUSD. A point at each 5m close, never changed after"
+              >
+                R1M
+              </button
+              ><button
                 id="czTog"
                 title="CZ: coils, fast but going nowhere (BTCUSDT 1s closes): at a minute's end, the last 10 minutes' path (the sum of the 1s moves) in the top 10% of its UTC hour (in the day's vol) and their net move under 4% of it; one per 30 min. Box = those 10 minutes, low to high (to FDUSD by the 5m candle), not drawn; a black triangle at the first closed candle of the chart closing out of it (up over, down under), and one at the first closing out on the other side after that if it turns (2 at most, until the next coil starts). The direction out of them was a coin over 2024-26 (box break, taker flow, last minute: 48-53%), but a 1 vol move followed 97% of them. Fixed at the minute, never changed after"
               >
@@ -1810,17 +1817,18 @@
       }
       /* failed or not started yet: try again every 3 s (returns at once when done) */
       setInterval(loadUv5, 3000);
-      /* R12, R24, R7D at the oldest 5m candle: the 7 days before it, [5m start, price x volume in FDUSD,
-         volume], BTCUSDT's klines with BTCFDUSD's closes; asked once per oldest candle, again after 5 s if failed */
-      let preR = [], preT = 0, preAt = 0;
+      /* R12, R24, R7D, R1M at the oldest 5m candle: the 7 days before it (30 with R1M), [5m start, price x volume
+         in FDUSD, volume], BTCUSDT's klines with BTCFDUSD's closes; asked once per oldest candle, again after 5 s if failed */
+      let preR = [], preT = 0, preAt = 0, preD = 0;
+      const preNeed = () => (showRM ? 30 : 7);
       async function loadPre() {
-        const t0 = k5.length ? k5[0].t : 0, now = Date.now();
-        if (!t0 || preT === t0 || now - preAt < 5000) return;
+        const t0 = k5.length ? k5[0].t : 0, now = Date.now(), D = preNeed();
+        if (!t0 || (preT === t0 && preD >= D) || now - preAt < 5000) return;
         preAt = now;
-        const s = t0 - 7 * 864e5 - 300000;
+        const s = t0 - D * 864e5 - 300000, pg = Array.from({ length: Math.ceil((D * 288 + 1) / 1000) }, (_, i) => i);
         for (const h of REST) {
           try {
-            const j = await Promise.all([0, 1, 2].flatMap((i) => ["BTCUSDT", SYM].map((y) => fj(h + "/api/v3/klines?symbol=" + y +
+            const j = await Promise.all(pg.flatMap((i) => ["BTCUSDT", SYM].map((y) => fj(h + "/api/v3/klines?symbol=" + y +
               "&interval=5m&limit=1000&startTime=" + (s + i * 3e8) + "&endTime=" + (t0 - 1)))));
             if (!j.every(Array.isArray)) continue;
             const f = new Map(), out = [];
@@ -1831,6 +1839,7 @@
             }));
             preR = out.sort((a, b) => a[0] - b[0]);
             preT = t0;
+            preD = D;
             schedule();
             break;
           } catch (err) {}
@@ -3481,6 +3490,8 @@
         /* R24, R7D: the VWAP of the last 24 hours, of the last 7 days */
         showR24 = true,
         showR7 = true,
+        /* R1M: the VWAP of the last 30 days */
+        showRM = true,
         /* CZ: coils (fast and choppy 10 minutes) */
         showCZ = false,
         /* VX: closes in the outer 10% of the distance from the VWAP */
@@ -3981,6 +3992,11 @@
       function setShowR7(v) {
         showR7 = !!v;
         $("r7Tog").className = showR7 ? "a" : "";
+        schedule();
+      }
+      function setShowRM(v) {
+        showRM = !!v;
+        $("rmTog").className = showRM ? "a" : "";
         schedule();
       }
       function setShowCZ(v) {
@@ -8496,13 +8512,13 @@
           }
           /* VW: the day's running VWAP, BTCUSDT's in FDUSD, a point at
              each closed 5m candle; a new day starts again */
-          if ((showVW || showVX || showV2 || showR12 || showR24 || showR7) && cfg.main && !side && geo.length > 1 && k5.length) {
+          if ((showVW || showVX || showV2 || showR12 || showR24 || showR7 || showRM) && cfg.main && !side && geo.length > 1 && k5.length) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
               xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
                 : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
                 : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })(),
               /* V2 (and VX on it) needs the day before the first one shown, whole */
-              a0 = dayOf(gA.c.t) - (showR7 ? 7 : showV2 || showVX || showR12 || showR24 ? 1 : 0) * DAY, now = NOW();
+              a0 = dayOf(gA.c.t) - (showRM ? 30 : showR7 ? 7 : showV2 || showVX || showR12 || showR24 ? 1 : 0) * DAY, now = NOW();
             let i = 0, j = k5.length;
             while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a0) i = h + 1; else j = h; }
             g.save();
@@ -8514,13 +8530,13 @@
             g.beginPath();
             /* yv: yesterday's final VWAP (its day counted from its 00:00 candle), v2: the blend's points */
             let d = null, pv = 0, vv = 0, vf = 0, lf = {}, bz = {}, whole = false, yv = null;
-            /* R12, R24, R7D: the candles of the last 12 h / 24 h / 7 days, their sums */
+            /* R12, R24, R7D, R1M: the candles of the last 12 h / 24 h / 7 days / 30 days, their sums */
             const fl = [], v2 = [], rq = [],
-              RL = [[showR12, 432e5, "#ffcc80", 2], [showR24, 864e5, "#ffa726", 3.5], [showR7, 6048e5, "#bf360c", 5]]
+              RL = [[showR12, 432e5, "#ffcc80", 2], [showR24, 864e5, "#ffa726", 3.5], [showR7, 6048e5, "#bf360c", 5], [showRM, 2592e6, "#7f2704", 6.5]]
                 .filter((r) => r[0]).map(([, w, col, lw]) => ({ w, col, lw, p: 0, v: 0, h: 0, pts: [] }));
             /* the lines reach the oldest candle: their sums start with the 7 days before it */
             if (RL.length && i === 0 && k5.length) {
-              if (preT !== k5[0].t) loadPre();
+              if (preT !== k5[0].t || preD < preNeed()) loadPre();
               else for (const x of preR) {
                 rq.push(x);
                 for (const r of RL) {
@@ -12447,7 +12463,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 107;
+      const DEFAULTS_VER = 108;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12495,6 +12511,7 @@
           showR12,
           showR24,
           showR7,
+          showRM,
           showCZ,
           showVX,
           showJP,
@@ -12684,6 +12701,8 @@
           setShowR24(st.showR24);
         if (st.dv >= 107 && typeof st.showR7 === "boolean")
           setShowR7(st.showR7);
+        if (st.dv >= 108 && typeof st.showRM === "boolean")
+          setShowRM(st.showRM);
         if (st.dv >= 100 && typeof st.showCZ === "boolean")
           setShowCZ(st.showCZ);
         if (st.dv >= 100 && typeof st.showVX === "boolean")
@@ -13044,6 +13063,7 @@
       $("r12Tog").onclick = () => setShowR12(!showR12);
       $("r24Tog").onclick = () => setShowR24(!showR24);
       $("r7Tog").onclick = () => setShowR7(!showR7);
+      $("rmTog").onclick = () => setShowRM(!showRM);
       $("czTog").onclick = () => setShowCZ(!showCZ);
       $("vxTog").onclick = () => setShowVX(!showVX);
       $("jpTog").onclick = () => (setShowJP(!showJP), jpTick());
