@@ -6301,7 +6301,7 @@
             });
             return (R.all = all);
           };
-          /* Alt+R: prices centred on the previous day's last
+          /* at load: prices centred on the previous day's last
              sub POC (the ladder's 0; else the latest POC), 6
              vol steps above and below, once the POCs are in; moved
              toward the price when it is more than 4.5 steps away */
@@ -12290,7 +12290,8 @@
             const o = geo.find((q) => x >= q.x && x < q.x + q.w);
             return o && o.c;
           },
-          resetView: () => {
+          /* byCandles (Alt+R, Alt+X): the prices fit the candles shown, nothing else drawn counts */
+          resetView: (byCandles) => {
             /* main: 1 day (288 5m candles; 15s window as set);
                VP 3 days; PF all its 3 days (pfN 0) */
             N = slotsFor(cfg.N);
@@ -12299,7 +12300,7 @@
             ysc = 1;
             ypan = 0;
             lock = null;
-            pocHome = !!cfg.main;
+            pocHome = !!cfg.main && !byCandles;
             tpoFrac = null;
             pfN = 0;
             pcPx = null;
@@ -12894,13 +12895,13 @@
         mini.style.display = "none";
       };
 
-      /* Alt+R: default zoom and pan, floating window back to
-         its corner. Alt+X: the same, plus drawings deleted. */
+      /* Alt+R: default zoom and pan, prices fitted to the candles shown, floating
+         window back to its corner. Alt+X: the same, plus drawings deleted. */
       addEventListener("keydown", (e) => {
         if (e.altKey && e.code === "KeyR") {
           e.preventDefault();
           miniHome();
-          mainChart.resetView();
+          mainChart.resetView(true);
           miniChart.resetView();
           schedule();
           toast("View reset");
@@ -12920,7 +12921,7 @@
           /* back to the minimum size, bottom-left corner */
           mini.style.display = "flex";
           miniHome();
-          mainChart.resetView();
+          mainChart.resetView(true);
           miniChart.resetView();
           schedule();
           toast("Charts reset to default, drawings deleted");
