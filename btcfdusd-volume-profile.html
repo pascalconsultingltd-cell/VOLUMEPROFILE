@@ -4498,13 +4498,15 @@
           vwzls: ["zl", 1, "The vws sale, only while the close is at or over the close of the bar where the zigzag leg turned up. A down leg ends it."],
           vwzlb: ["zl", -1, "The vwb buy, only while the close is at or under the close of the bar where the zigzag leg turned down. An up leg ends it."],
           algrng: ["rng", 0, "vwzbs and vwzbb together from 06:00 UTC: a side never gets more than half the size ahead of the other."],
+          algdb: ["dip", 1, "Buys back at dips what a VWAP sale sold (here: vws). A rung: a 1m close 0.3% or more under the close 60 minutes before gets a bid at that close for 5 minutes, sized 0.9 x the last VWAP order, never more than what the sale has filled so far. The next rung needs a close 0.3% under the last buy; a close 0.3% over it ends the ladder. No exit of its own. Dots: the bids that would have filled."],
+          algds: ["dip", -1, "Sells at rises what a VWAP buy bought (here: vwb). A rung: a 1m close 0.3% or more over the close 60 minutes before gets an offer at that close for 5 minutes, sized 0.9 x the last VWAP order, never more than what the buy has filled so far. The next rung needs a close 0.3% over the last sale; a close 0.3% under it ends the ladder. No exit of its own. Dots: the offers that would have filled."],
           algqt: ["qt", 0, "Follows the direction of the last 48 hours, only while the market is quiet (hourly volatility under its one-year median); flat while it is loud. Read once an hour; the side changes only past a dead band of 0.1 day vol. Dots: where its position would change (to long, short or flat), at that hour's close; a bigger dot = from one side straight to the other."],
           algqa: ["qa", 0, "algqt, but flat too while the slow trend (the sign of the moves over 1 to 60 days) is against its side. Dots: where its position would change, at that hour's close."],
           algval: ["val", 0, "Each day at 00:00 UTC it holds, of its base, the share of the 1 to 100 day averages the price is over (half the base while the market is loud). The change from the day before is bought or sold through the day like vwb / vws. Dots: that day's vwb / vws fills, sized by the change; a day with no change has none."],
           algvz: ["vz", 0, "Buys the zigzag's down breaks (a bid at that 5m close, pulled at the next leg up) while the 12 h VWAP is 0.5% or more over yesterday's VWAP and yesterday's close is over its 40-day mean; 3 x the size at 1.5%. Each buy sells at its entry + its distance to the day's VWAP, else at the next up break's close, or at a leg up closing under its entry. Up to 5 at once, no stop. Dots: a bid filled (blue), its sale (red); as if it ran all the time."],
         };
       let ax = {},
-        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng", "algqt", "algqa", "algval", "algvz"]),
+        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng", "algdb", "algds", "algqt", "algqa", "algval", "algvz"]),
         axSel = null;
       function axChips() {
         const el = $("axNames"),
@@ -4558,7 +4560,7 @@
               axK(SYM, "1d", d0 - 45 * DAY, Math.floor(now / DAY) * DAY)]),
             n = u.length, t = u.map((x) => x[0]),
             [O, H, L, C, V] = [1, 2, 3, 4, 5].map((i) => u.map((x) => +x[i])),
-            f = new Map(f5.map((x) => [x[0], +x[4]])), m = new Map(m1.map((x) => [x[0], [+x[2], +x[3]]])),
+            f = new Map(f5.map((x) => [x[0], +x[4]])), m = new Map(m1.map((x) => [x[0], [+x[2], +x[3], +x[4]]])),
             dv = new Map(dd.map((x) => [x[0], +x[5]])),
             body = C.map((c, k) => Math.abs(c - O[k])), r = Math.ceil(0.95 * 149 - 1e-9), F = [];
           /* the zigzag's open leg per bar (the 95 / 150 big-candle zigzag) */
@@ -4640,7 +4642,7 @@
               },
               open = (g, sd) => g === "v" || ((g = (g === "zl" ? zl : zb)[sd]) != null && sd * (c - g) >= 0);
             for (const [nm, [g, sd]] of Object.entries(AXN)) {
-              if (g === "vz") continue;
+              if (!["v", "zb", "zl", "rng"].includes(g)) continue;
               if (g === "rng") {
                 if (t[k] - dS < 6 * 36e5) continue;
                 for (const d of [1, -1]) {
@@ -4651,6 +4653,24 @@
                 const q = owe - done[nm], x = q > 1e-9 && open(g, sd) && hit(sd);
                 if (x) R[nm].push([x, -sd, c, q]), (done[nm] = owe);
               }
+            }
+          }
+          /* algdb / algds: rungs on the 1m closes, their credit from the vws / vwb marks above */
+          for (const [nm, sd, src] of [["algdb", 1, R.vws], ["algds", -1, R.vwb]]) {
+            let credit = 0, last = 0, i = 0, lb = null, o = null;
+            for (let x = d0 + 36e5; x + 6e4 <= end; x += 6e4) {
+              const mm = m.get(x), ref = m.get(x - 36e5);
+              for (; i < src.length && src[i][0] <= x; i++) credit += 0.9 * (last = src[i][3]);
+              if (!mm || !ref) continue;
+              const px = mm[2];
+              if (o) {
+                if (sd > 0 ? mm[1] < o.p : mm[0] > o.p) R[nm].push([x, sd, o.p, o.q]), (credit -= o.q), (lb = o.p), (o = null);
+                else if (x >= o.end) o = null;
+              }
+              if (lb && sd * (px - lb) >= 0.003 * lb) lb = null;
+              if (o || sd * (ref[2] - px) < 0.003 * ref[2] || (lb && sd * (lb - px) < 0.003 * lb)) continue;
+              const q = Math.min(0.9 * last, credit);
+              if (q > 1e-9) o = { p: px, q, end: x + 3e5 };
             }
           }
           let K = {};
@@ -12764,7 +12784,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 112;
+      const DEFAULTS_VER = 113;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12985,8 +13005,8 @@
           setShowGW(st.showGW);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
-        /* Algos: vwzbs and vwzbb on by default since version 112 */
-        if (st.dv >= 112 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
+        /* Algos: vwzbs and vwzbb on by default since version 113 */
+        if (st.dv >= 113 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
         if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
         if (st.dv >= 100 && typeof st.showBP === "boolean")
