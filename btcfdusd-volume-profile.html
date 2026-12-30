@@ -858,7 +858,7 @@
             ><span
               id="axNames"
               class="box"
-              title="One button per order rule. On the main chart, a dot where it would have filled over the last 3 days and today: red a sale, green a buy, bigger for a bigger share of the size. Click: on and picked (the others fade, its rule shows underneath); click the picked one: off"
+              title="One button per order rule. On the main chart, a dot where it would have filled over the last 3 days and today: red a sale, blue a buy, bigger for a bigger share of the size. Click: on and picked (the others fade, its rule shows underneath); click the picked one: off"
             ></span
             ><span id="axNote"></span></span
         ></span>
@@ -9720,7 +9720,7 @@
               a.forEach(([t, sd, p, q]) => {
                 const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
                 if (!o) return;
-                g.fillStyle = sd > 0 ? "#0a9a3c" : "#e0162b";
+                g.fillStyle = sd > 0 ? "#1565ff" : "#e0162b";
                 g.beginPath();
                 g.arc(o.x + o.w * Math.min(1, (t - o.c.t) / iv), Y(p), 1.5 + 3.5 * Math.sqrt(q / mq), 0, 7);
                 g.fill();
