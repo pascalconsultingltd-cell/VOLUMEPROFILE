@@ -1810,6 +1810,32 @@
       }
       /* failed or not started yet: try again every 3 s (returns at once when done) */
       setInterval(loadUv5, 3000);
+      /* R12, R24, R7D at the oldest 5m candle: the 7 days before it, [5m start, price x volume in FDUSD,
+         volume], BTCUSDT's klines with BTCFDUSD's closes; asked once per oldest candle, again after 5 s if failed */
+      let preR = [], preT = 0, preAt = 0;
+      async function loadPre() {
+        const t0 = k5.length ? k5[0].t : 0, now = Date.now();
+        if (!t0 || preT === t0 || now - preAt < 5000) return;
+        preAt = now;
+        const s = t0 - 7 * 864e5 - 300000;
+        for (const h of REST) {
+          try {
+            const j = await Promise.all([0, 1, 2].flatMap((i) => ["BTCUSDT", SYM].map((y) => fj(h + "/api/v3/klines?symbol=" + y +
+              "&interval=5m&limit=1000&startTime=" + (s + i * 3e8) + "&endTime=" + (t0 - 1)))));
+            if (!j.every(Array.isArray)) continue;
+            const f = new Map(), out = [];
+            j.forEach((a, n) => n % 2 && a.forEach((r) => f.set(r[0], +r[4])));
+            j.forEach((a, n) => n % 2 || a.forEach((r) => {
+              const c = +r[4], v = +r[5];
+              if (v > 0) out.push([r[0], (+r[2] + +r[3] + c) / 3 * ((f.get(r[0]) || c) / c) * v, v]);
+            }));
+            preR = out.sort((a, b) => a[0] - b[0]);
+            preT = t0;
+            schedule();
+            break;
+          } catch (err) {}
+        }
+      }
       /* a candle's USDT volume: 5m from uv5, 15s from the
          USDT seconds in it; undefined until loaded */
       function uOf(c, five) {
@@ -8492,6 +8518,17 @@
             const fl = [], v2 = [], rq = [],
               RL = [[showR12, 432e5, "#00838f", 2], [showR24, 864e5, "#ef6c00", 3.5], [showR7, 6048e5, "#ef6c00", 5]]
                 .filter((r) => r[0]).map(([, w, col, lw]) => ({ w, col, lw, p: 0, v: 0, h: 0, pts: [] }));
+            /* the lines reach the oldest candle: their sums start with the 7 days before it */
+            if (RL.length && i === 0 && k5.length) {
+              if (preT !== k5[0].t) loadPre();
+              else for (const x of preR) {
+                rq.push(x);
+                for (const r of RL) {
+                  r.p += x[1]; r.v += x[2];
+                  while (rq[r.h][0] <= x[0] - r.w) { r.p -= rq[r.h][1]; r.v -= rq[r.h][2]; r.h++; }
+                }
+              }
+            }
             for (; i < k5.length && k5[i].t < end; i++) {
               const c = k5[i], e = c.t + 300000;
               if (e > now) break;
