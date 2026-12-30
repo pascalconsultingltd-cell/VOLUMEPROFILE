@@ -4,7 +4,7 @@
      5m bar of BTCUSDT since 2017, and a mark for now.
      Kind: the bells from one kind of day only. A day's kind comes from the 30 days ending with it: the straightest third (|close - close 30 days
      before| / sum of the |daily moves|) = trend, up or down; the rest by the width of those 30 days (high - low, in % of the price): the wider
-     half choppy, the other range. Replay: the marks every 4 hours through the period and kind chosen; the blue ticks beside a mark, paler with age, are where
+     half choppy, the other range. Replay: the marks at each closed 5m bar through the period and kind chosen (vwb_YYYY.bin, loaded at the first play); the blue ticks beside a mark, paler with age, are where
      it went in the 7 days before.
      Dark bars: the middle 90% of the time; pale bars: the 5% on each side. Data: vwb.js (vwb.py); now: Binance's 5m candles, read again every 5 minutes. -->
 <html>
@@ -38,8 +38,8 @@
   <span>range</span><select id="rg" title="auto: 99% of the time of the widest bell; else that many % on each side"></select>
   <span>kind</span><select id="kd" title="the bells from one kind of day only; a day's kind is read on the 30 days ending with it"></select>
   <div id="rp">
-    <button id="pl" title="replay: the marks every 4 hours through the period and kind chosen">&#9654; play</button>
-    <select id="sp" title="steps a second (a step = 4 hours)"><option value="6">1 day/s</option><option value="18" selected>3 days/s</option><option value="60">10 days/s</option></select>
+    <button id="pl" title="replay: the marks at each closed 5m bar through the period and kind chosen (the history loads at the first play)">&#9654; play</button>
+    <select id="sp" title="time replayed in a second (a step = 5 minutes)"><option value="3">15 min/s</option><option value="12">1 h/s</option><option value="72" selected>6 h/s</option><option value="288">1 day/s</option><option value="864">3 days/s</option><option value="2880">10 days/s</option></select>
     <div id="rw"><input id="sl" type="range" min="0" max="0" value="0" title="drag: the marks at that time"><canvas id="st" title="kind of each time: green trend up, red trend down, purple choppy, grey range"></canvas></div>
     <button id="lv" class="a" title="back to now">now</button>
   </div>
@@ -47,13 +47,13 @@
 </div>
 <svg id="s"></svg>
 <div id="tip"></div>
-<script src="vwb.js?v=2"></script>
+<script src="vwb.js?v=3"></script>
 <script>
 const SER = [["r7d", "R7D", "#bf360c"], ["r24", "R24", "#ffa726"], ["r12", "R12", "#ffcc80"], ["vw", "VW day", "#ef6c00"], ["close", "Close", "#263238"]];
 const $ = (i) => document.getElementById(i), NB = Math.round(-2 * VWB.lo / VWB.bin), YS = [...new Set(VWB.h.close.flatMap((h) => Object.keys(h).map(Number)))].sort();
 const pct = (x, d = 1) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d) + "%", px = (x) => Math.round(x).toLocaleString("en");
-const KN = ["trend up", "trend down", "choppy", "range"], KC = ["#2e7d32", "#c62828", "#7b1fa2", "#90a4ae"], Q = VWB.s;
-let NOW = null, nowAt = 0, cols = [], F = [], pos = -1, tm = 0;
+const KN = ["trend up", "trend down", "choppy", "range"], KC = ["#2e7d32", "#c62828", "#7b1fa2", "#90a4ae"], FK = ["close", "vw", "r12", "r24", "r7d"], BUF = {};
+let NOW = null, nowAt = 0, cols = [], F = [], pos = -1, tm = 0, Q = null, qKey = "", armed = false, LAST = null, dc = {};
 /* the controls */
 [["all", "all, " + YS[0] + " to " + VWB.to], ["new", "2024 to " + VWB.to]].concat(YS.slice().reverse().map((y) => [y, y])).forEach(([v, t]) => $("per").add(new Option(t, v)));
 [0.1, 0.2, 0.5, 1, 2].forEach((b) => $("bk").add(new Option(b + "%", b)));
@@ -61,40 +61,76 @@ let NOW = null, nowAt = 0, cols = [], F = [], pos = -1, tm = 0;
 [["all", "all kinds"]].concat(KN.map((n, i) => [i, n])).forEach(([v, t]) => $("kd").add(new Option(t, v)));
 $("bk").value = 0.5;
 ["bk", "rg"].forEach((i) => ($(i).onchange = draw));
-["per", "kd"].forEach((i) => ($(i).onchange = () => { filt(); draw(); }));
+["per", "kd"].forEach((i) => ($(i).onchange = async () => { draw(); await filt(); draw(); }));
 const yrOk = (y) => { const p = $("per").value; return p === "all" || (p === "new" ? y >= 2024 : y === +p); };
-const tAt = (j) => (Q.t0 + Q.i[j] * Q.dt) * 1000;
-/* the replay's steps: those of the period and the kind; the place kept by time */
-function filt() {
-  const kd = $("kd").value, t = pos >= 0 ? tAt(F[pos]) : 0;
-  F = [];
-  for (let j = 0; j < Q.i.length; j++) if ((kd === "all" || Q.k[j] === kd) && yrOk(new Date(tAt(j) - 1).getUTCFullYear())) F.push(j);
-  $("sl").max = Math.max(0, F.length - 1);
-  if (pos >= 0) { pos = F.findIndex((j) => tAt(j) >= t); if (pos < 0) pos = F.length - 1; }
+/* a year of 5m rows (vwb_YYYY.bin): R1M, the five distances in 0.01%, the kind (9 = no value); t = the bar's start, s */
+async function loadYear(y) {
+  if (BUF[y]) return BUF[y];
+  const b = await (await fetch(`vwb_${y}.bin?v=${VWB.to}`)).arrayBuffer(), n = VWB.y[y][1], o = { n, t0: VWB.y[y][0], rm: new Float32Array(b, 0, n), k: new Uint8Array(b, 14 * n, n) };
+  FK.forEach((k, i) => (o[k] = new Int16Array(b, 4 * n + 2 * n * i, n)));
+  return (BUF[y] = o);
+}
+/* the period's years end to end, loaded at the first replay */
+async function ensure() {
+  const ys = YS.filter(yrOk), key = ys.join();
+  if (qKey === key) return;
+  $("info").textContent = "Loading the 5-minute history\u2026";
+  const P = await Promise.all(ys.map(loadYear));
+  if (key !== YS.filter(yrOk).join()) return;
+  const n = P.reduce((s, o) => s + o.n, 0), q = { n, t: new Float64Array(n), rm: new Float32Array(n), k: new Uint8Array(n) };
+  FK.forEach((k) => (q[k] = new Int16Array(n)));
+  let at = 0;
+  for (const o of P) {
+    q.rm.set(o.rm, at); q.k.set(o.k, at); FK.forEach((k) => q[k].set(o[k], at));
+    for (let i = 0; i < o.n; i++) q.t[at + i] = (o.t0 + (i + 1) * 300) * 1000;
+    at += o.n;
+  }
+  Q = q; qKey = key;
+}
+/* the replay's steps: the 5m bars of the period and the kind; the place kept by time */
+async function filt() {
   const c = $("st"), g = c.getContext("2d"), w = (c.width = c.clientWidth || 300);
-  c.height = 6;
-  for (let x = 0; x < w; x++) { g.fillStyle = F.length ? KC[Q.k[F[Math.floor(x / w * F.length)]]] : "#eee"; g.fillRect(x, 0, 1, 6); }
+  c.height = 6; g.fillStyle = "#eee"; g.fillRect(0, 0, w, 6);
+  if (!armed) return;
+  const t = pos >= 0 && F.length ? Q.t[F[pos]] : 0;
+  await ensure();
+  const kd = $("kd").value, kk = +kd, f = new Int32Array(Q.n);
+  let m = 0;
+  for (let j = 0; j < Q.n; j++) if (kd === "all" ? Q.k[j] < 4 : Q.k[j] === kk) f[m++] = j;
+  F = f.subarray(0, m);
+  $("sl").max = Math.max(0, m - 1);
+  if (pos >= 0) { pos = F.findIndex((j) => Q.t[j] >= t); if (pos < 0) pos = m - 1; $("sl").value = pos; }
+  for (let x = 0; x < w && m; x++) { g.fillStyle = KC[Q.k[F[Math.floor(x / w * m)]]]; g.fillRect(x, 0, 1, 6); }
 }
 function stop() { clearInterval(tm); tm = 0; $("pl").innerHTML = "&#9654; play"; }
 function live(v) { $("lv").className = v ? "a" : ""; }
-$("pl").onclick = () => {
+$("pl").onclick = async () => {
   if (tm) return stop();
-  if (!F.length) return;
+  if (!armed) { armed = true; await filt(); }
+  if (!F.length) return draw();
   if (pos < 0 || pos >= F.length - 1) pos = 0;
   live(false); $("pl").innerHTML = "&#10074;&#10074; stop";
-  tm = setInterval(() => { if (pos >= F.length - 1) return stop(); pos++; $("sl").value = pos; draw(); }, 1000 / +$("sp").value);
+  /* 30 frames a second, as many 5m steps a frame as the speed asks */
+  let acc = 0;
+  tm = setInterval(() => {
+    acc += +$("sp").value / 30;
+    const d = Math.floor(acc);
+    if (!d) return;
+    acc -= d; pos = Math.min(F.length - 1, pos + d); $("sl").value = pos; draw();
+    if (pos >= F.length - 1) stop();
+  }, 33);
 };
-$("sp").onchange = () => { if (tm) { stop(); $("pl").onclick(); } };
-$("sl").oninput = () => { pos = +$("sl").value; live(false); draw(); };
+$("rw").onpointerdown = async () => { if (!armed) { armed = true; await filt(); draw(); } };
+$("sl").oninput = () => { if (!F.length) return; pos = +$("sl").value; live(false); draw(); };
 $("lv").onclick = () => { stop(); pos = -1; live(true); draw(); };
 /* the marks: now, or the replay's step */
 function cur() {
   if (pos < 0 || !F.length) return NOW && { ...NOW, t: nowAt };
-  const j = F[pos], m = { rm: Q.rm[j], t: tAt(j), kind: +Q.k[j], j };
-  for (const [k] of SER) m[k] = Q[k][j] / 100;
+  const j = F[pos], m = { rm: Q.rm[j], t: Q.t[j], kind: Q.k[j], j };
+  for (const k of FK) m[k] = Q[k][j] / 100;
   return m;
 }
-addEventListener("resize", () => { filt(); draw(); });
+addEventListener("resize", async () => { await filt(); draw(); });
 /* one line's counts over the period, per 0.1% */
 function counts(k) {
   const kd = $("kd").value, a = new Float64Array(NB);
@@ -119,7 +155,9 @@ function under(a, tot, x) {
 function draw() {
   const W = $("s").clientWidth || innerWidth, nar = W < 700, L = nar ? 44 : 58, R = nar ? 4 : 46, top = 46, bot = 8, n = SER.length,
     H = Math.max(420, innerHeight - $("bar").offsetHeight - 6), bk = +$("bk").value, f = Math.round(bk / VWB.bin), cw = (W - L - R) / n;
-  const M = cur(), D = SER.map(([k]) => { const a = counts(k), tot = a.reduce((s, v) => s + v, 0) || 1; return { a, tot, q: [0.005, 0.05, 0.5, 0.95, 0.995].map((q) => quant(a, tot, q)) }; });
+  const M = cur(), ck = $("per").value + "|" + $("kd").value;
+  if (dc.k !== ck) dc = { k: ck, D: SER.map(([k]) => { const a = counts(k), tot = a.reduce((s, v) => s + v, 0) || 1; return { a, tot, q: [0.005, 0.05, 0.5, 0.95, 0.995].map((q) => quant(a, tot, q)) }; }) };
+  const D = dc.D;
   let lo, hi;
   if ($("rg").value === "auto") { lo = Math.floor(Math.min(...D.map((d) => d.q[0])) / bk) * bk; hi = Math.ceil(Math.max(...D.map((d) => d.q[4])) / bk) * bk; }
   else { hi = +$("rg").value; lo = -hi; }
@@ -154,9 +192,10 @@ function draw() {
     /* now: a line at its price, its distance and the share of the time under it */
     if (M && Number.isFinite(M[k])) {
       const v = M[k], u = under(d.a, d.tot, v), out = v < lo || v > hi, cl = (z) => Y(Math.max(lo, Math.min(hi, z))), y = cl(v);
-      /* where it was in the 7 days before (42 steps of 4 h): a tick each, paler with age, so an old one fades out and nothing jumps */
-      const e = M.j === undefined ? Q.i.length : M.j + 1, tr = Q[k].slice(Math.max(0, e - 42), e);
-      tr.forEach((z, i) => (o += `<rect x="${x0 + cw - 11}" y="${cl(z / 100) - 1}" width="7" height="2" fill="#1976d2" opacity="${(0.04 + 0.5 * ((i + 1) / tr.length) ** 2).toFixed(2)}"/>`));
+      /* where it was in the 7 days before: a tick every 4 h (the same bars from one frame to the next), paler with age, so an old one fades out */
+      const T = M.j === undefined ? LAST : Q, e = M.j === undefined ? (LAST ? LAST.n : 0) : M.j + 1;
+      for (let i = e - 1 - ((e - 1) % 48); T && i >= 0 && i > e - 2016; i -= 48)
+        if (T.k[i] < 4) o += `<rect x="${x0 + cw - 11}" y="${cl(T[k][i] / 100) - 1}" width="7" height="2" fill="#1976d2" opacity="${(0.04 + 0.5 * (1 - (e - 1 - i) / 2016) ** 2).toFixed(2)}"/>`;
       o += `<line x1="${x0}" x2="${x0 + cw - 4}" y1="${y}" y2="${y}" stroke="#0d47a1" stroke-width="2"${out ? ' stroke-dasharray="4 3"' : ""}/>`;
       o += `<path d="M${x0 + cw - 4} ${y}l7 -5v10Z" fill="#0d47a1"/>`;
       o += `<text class="now" x="${x0 + cw - 6}" y="${y - 6}" text-anchor="end">${nar ? "" : px(M.rm * (1 + v / 100)) + " "}${pct(v, 2)}</text>`;
@@ -202,9 +241,9 @@ async function loadNow() {
     } catch (e) {}
   }
 }
-filt();
 draw();
 loadNow();
+loadYear(YS[YS.length - 1]).then((o) => { LAST = o; draw(); });
 setInterval(loadNow, 3e5);
 </script>
 </body>
