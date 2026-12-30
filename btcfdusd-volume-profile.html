@@ -112,6 +112,20 @@
       body.noctl .ctl {
         display: none;
       }
+      /* the toggles off by default show only with "extra toggles" ticked, or while on */
+      body:not(.xt) .ctl button[data-x]:not(.a),
+      body:not(.xt) .ctl .ttl:not(:has(button:not([data-x]), button.a)) {
+        display: none;
+      }
+      #xtLbl {
+        flex: 1 1 100%;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: var(--mu);
+        cursor: pointer;
+      }
       .ctl {
         display: flex;
         gap: 6px 10px;
@@ -522,6 +536,9 @@
         </button></span
       >
       <div class="ctl">
+        <label id="xtLbl" title="Show the toggles that are off by default too"
+          ><input type="checkbox" id="xtBox" />extra toggles</label
+        >
         <!-- groups: profile, main chart; .box = buttons that
              go together -->
         <span class="grp" title="Volume profile"
@@ -837,7 +854,7 @@
                   </button>
                   <button
                     id="ordLineTog"
-                    class=""
+                    class="a"
                     title="Order lines; off = executions only"
                   >
                     L
@@ -4249,7 +4266,7 @@
       }
       /* order lines (L button): off keeps only the
          execution dots */
-      let showLines = false;
+      let showLines = true;
       function setShowLines(v) {
         showLines = !!v;
         $("ordLineTog").className = showLines ? "a" : "";
@@ -12362,7 +12379,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 105;
+      const DEFAULTS_VER = 106;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12450,6 +12467,7 @@
             (l) => !(l.k === "b" && l.lo === l.hi),
           ),
           ctl: !document.body.classList.contains("noctl"),
+          xt: document.body.classList.contains("xt"),
           main: mainChart.getState(),
           mini: miniChart.getState(),
           win: Object.assign(
@@ -12647,8 +12665,9 @@
         if (w && w.w > 0) setMiniBox(w);
         if (w && w.hidden) mini.style.display = "none";
         /* the toggles: shown by default since version 53 */
-        /* folded by default since version 71 */
-        if (st.dv >= 71 && st.ctl === true &&
+        /* folded by default since version 71, again since 106 */
+        if (st.dv >= 106 && typeof st.xt === "boolean") setXt(st.xt);
+        if (st.dv >= 106 && st.ctl === true &&
           document.body.classList.contains("noctl")) $("ctlTog").click();
         schedule();
       }
@@ -12829,6 +12848,16 @@
       miniHome();
       mainChart.resetView();
       miniChart.resetView();
+      /* extra = a toggle off by default */
+      document.querySelectorAll('.ctl button[id$="Tog"]').forEach((b) => {
+        if (b.className !== "a") b.dataset.x = 1;
+      });
+      function setXt(v) {
+        document.body.classList.toggle("xt", !!v);
+        $("xtBox").checked = !!v;
+        requestAnimationFrame(() => charts.forEach((c) => c.size()));
+      }
+      $("xtBox").onchange = (e) => setXt(e.target.checked);
       restore();
       $("ordTog").onclick = () => setShowOrders(!showOrders);
       $("ordLineTog").onclick = () => setShowLines(!showLines);
