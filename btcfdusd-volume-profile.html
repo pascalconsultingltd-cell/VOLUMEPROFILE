@@ -668,6 +668,20 @@
                 R12
               </button
               ><button
+                id="r24Tog"
+                class="a"
+                title="R24: the VWAP of the last 24 hours (orange, thicker than VW), BTCUSDT's in FDUSD. It does not start again at 00:00 UTC. A point at each 5m close, never changed after"
+              >
+                R24
+              </button
+              ><button
+                id="r7Tog"
+                class="a"
+                title="R7D: the VWAP of the last 7 days (orange, the thickest), BTCUSDT's in FDUSD. A point at each 5m close, never changed after"
+              >
+                R7D
+              </button
+              ><button
                 id="czTog"
                 title="CZ: coils, fast but going nowhere (BTCUSDT 1s closes): at a minute's end, the last 10 minutes' path (the sum of the 1s moves) in the top 10% of its UTC hour (in the day's vol) and their net move under 4% of it; one per 30 min. Box = those 10 minutes, low to high (to FDUSD by the 5m candle), not drawn; a black triangle at the first closed candle of the chart closing out of it (up over, down under), and one at the first closing out on the other side after that if it turns (2 at most, until the next coil starts). The direction out of them was a coin over 2024-26 (box break, taker flow, last minute: 48-53%), but a 1 vol move followed 97% of them. Fixed at the minute, never changed after"
               >
@@ -3438,6 +3452,9 @@
         showV2 = true,
         /* R12: the VWAP of the last 12 hours */
         showR12 = true,
+        /* R24, R7D: the VWAP of the last 24 hours, of the last 7 days */
+        showR24 = true,
+        showR7 = true,
         /* CZ: coils (fast and choppy 10 minutes) */
         showCZ = false,
         /* VX: closes in the outer 10% of the distance from the VWAP */
@@ -3928,6 +3945,16 @@
       function setShowR12(v) {
         showR12 = !!v;
         $("r12Tog").className = showR12 ? "a" : "";
+        schedule();
+      }
+      function setShowR24(v) {
+        showR24 = !!v;
+        $("r24Tog").className = showR24 ? "a" : "";
+        schedule();
+      }
+      function setShowR7(v) {
+        showR7 = !!v;
+        $("r7Tog").className = showR7 ? "a" : "";
         schedule();
       }
       function setShowCZ(v) {
@@ -8443,13 +8470,13 @@
           }
           /* VW: the day's running VWAP, BTCUSDT's in FDUSD, a point at
              each closed 5m candle; a new day starts again */
-          if ((showVW || showVX || showV2 || showR12) && cfg.main && !side && geo.length > 1 && k5.length) {
+          if ((showVW || showVX || showV2 || showR12 || showR24 || showR7) && cfg.main && !side && geo.length > 1 && k5.length) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
               xO = (t) => t < gA.c.t ? gA.x - sw * (gA.c.t - t) / iv
                 : t > end ? gZ.x + gZ.w + sw * (t - end) / iv
                 : (() => { const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; })(),
               /* V2 (and VX on it) needs the day before the first one shown, whole */
-              a0 = dayOf(gA.c.t) - (showV2 || showVX || showR12 ? DAY : 0), now = NOW();
+              a0 = dayOf(gA.c.t) - (showR7 ? 7 : showV2 || showVX || showR12 || showR24 ? 1 : 0) * DAY, now = NOW();
             let i = 0, j = k5.length;
             while (i < j) { const h = (i + j) >> 1; if (k5[h].t < a0) i = h + 1; else j = h; }
             g.save();
@@ -8461,9 +8488,10 @@
             g.beginPath();
             /* yv: yesterday's final VWAP (its day counted from its 00:00 candle), v2: the blend's points */
             let d = null, pv = 0, vv = 0, vf = 0, lf = {}, bz = {}, whole = false, yv = null;
-            /* R12: the candles of the last 12 hours, their sums */
-            const fl = [], v2 = [], rq = [], r12 = [];
-            let rp = 0, rv = 0, rh = 0;
+            /* R12, R24, R7D: the candles of the last 12 h / 24 h / 7 days, their sums */
+            const fl = [], v2 = [], rq = [],
+              RL = [[showR12, 432e5, "#00838f", 2], [showR24, 864e5, "#ef6c00", 3.5], [showR7, 6048e5, "#ef6c00", 5]]
+                .filter((r) => r[0]).map(([, w, col, lw]) => ({ w, col, lw, p: 0, v: 0, h: 0, pts: [] }));
             for (; i < k5.length && k5[i].t < end; i++) {
               const c = k5[i], e = c.t + 300000;
               if (e > now) break;
@@ -8475,11 +8503,12 @@
               }
               const pq = (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q;
               pv += pq; vv += q;
-              if (showR12) {
-                rq.push([c.t, pq, q]); rp += pq; rv += q;
-                while (rq[rh][0] <= c.t - 432e5) { rp -= rq[rh][1]; rv -= rq[rh][2]; rh++; }
-                /* only once the 12 hours are whole */
-                if (rh > 0 && rv > 0) r12.push([xO(e), Y(rp / rv)]);
+              if (RL.length) rq.push([c.t, pq, q]);
+              for (const r of RL) {
+                r.p += pq; r.v += q;
+                while (rq[r.h][0] <= c.t - r.w) { r.p -= rq[r.h][1]; r.v -= rq[r.h][2]; r.h++; }
+                /* only once its window is whole */
+                if (r.h > 0 && r.v > 0 && e > gA.c.t) r.pts.push([xO(e), Y(r.p / r.v)]);
               }
               const m = pv / vv, x = xO(e), y = Y(m);
               if (vv === q) g.moveTo(x, y); else g.lineTo(x, y);
@@ -8501,12 +8530,14 @@
               for (const [x, y, st] of v2) if (st) g.moveTo(x, y); else g.lineTo(x, y);
               g.stroke();
             }
-            if (showR12 && r12.length) {
-              g.strokeStyle = "#00838f";
+            for (const r of RL) {
+              g.strokeStyle = r.col;
+              g.lineWidth = r.lw;
               g.beginPath();
-              r12.forEach(([x, y], n) => n ? g.lineTo(x, y) : g.moveTo(x, y));
+              r.pts.forEach(([x, y], n) => n ? g.lineTo(x, y) : g.moveTo(x, y));
               g.stroke();
             }
+            g.lineWidth = 2;
             g.fillStyle = "#ef6c00";
             g.font = "bold 10px ui-monospace,Menlo,monospace";
             g.textAlign = "center";
@@ -12379,7 +12410,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 106;
+      const DEFAULTS_VER = 107;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12425,6 +12456,8 @@
           showVW,
           showV2,
           showR12,
+          showR24,
+          showR7,
           showCZ,
           showVX,
           showJP,
@@ -12610,6 +12643,10 @@
           setShowV2(st.showV2);
         if (st.dv >= 105 && typeof st.showR12 === "boolean")
           setShowR12(st.showR12);
+        if (st.dv >= 107 && typeof st.showR24 === "boolean")
+          setShowR24(st.showR24);
+        if (st.dv >= 107 && typeof st.showR7 === "boolean")
+          setShowR7(st.showR7);
         if (st.dv >= 100 && typeof st.showCZ === "boolean")
           setShowCZ(st.showCZ);
         if (st.dv >= 100 && typeof st.showVX === "boolean")
@@ -12968,6 +13005,8 @@
       $("vwTog").onclick = () => setShowVW(!showVW);
       $("v2Tog").onclick = () => setShowV2(!showV2);
       $("r12Tog").onclick = () => setShowR12(!showR12);
+      $("r24Tog").onclick = () => setShowR24(!showR24);
+      $("r7Tog").onclick = () => setShowR7(!showR7);
       $("czTog").onclick = () => setShowCZ(!showCZ);
       $("vxTog").onclick = () => setShowVX(!showVX);
       $("jpTog").onclick = () => (setShowJP(!showJP), jpTick());
