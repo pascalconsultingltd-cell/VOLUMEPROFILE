@@ -887,6 +887,13 @@
                     FL
                   </button>
                   <button
+                    id="axTog"
+                    title="AX: the marks of ax.js on the main chart, by name: a ring at each mark's time and price (green a buy, red a sell, bigger for a bigger share), a filled dot with a yellow ring where an order was done. The names beside it turn each one on or off"
+                  >
+                    AX
+                  </button>
+                  <span id="axNames"></span>
+                  <button
                     id="bsTog"
                     class=""
                     title="Bell grid scores"
@@ -4465,6 +4472,45 @@
           setTimeout(loadFills, 600000);
         };
         s.src = "fills.js?t=" + Date.now();
+        document.head.appendChild(s);
+      }
+      /* AX: ax.js next to the page (no file: nothing):
+         window.AX = { name: { sim: [[time, 1 buy / -1 sell, price, share]], used: [[time, side, price, qty]] } } */
+      let showAX = true,
+        ax = {},
+        axOff = new Set();
+      function axChips() {
+        const el = $("axNames");
+        el.innerHTML = "";
+        if (showAX)
+          Object.keys(ax).forEach((n) => {
+            const b = document.createElement("button");
+            b.textContent = n;
+            b.className = axOff.has(n) ? "" : "a";
+            b.onclick = () => {
+              axOff.has(n) ? axOff.delete(n) : axOff.add(n);
+              axChips();
+              schedule();
+            };
+            el.appendChild(b);
+          });
+      }
+      function setShowAX(v) {
+        showAX = !!v;
+        $("axTog").className = showAX ? "a" : "";
+        axChips();
+        schedule();
+      }
+      function loadAX() {
+        const s = document.createElement("script");
+        s.onload = s.onerror = () => {
+          s.remove();
+          ax = window.AX || {};
+          axChips();
+          schedule();
+          setTimeout(loadAX, 300000);
+        };
+        s.src = "ax.js?t=" + Date.now();
         document.head.appendChild(s);
       }
       function loadI() {
@@ -9543,6 +9589,47 @@
             g.restore();
             g.lineWidth = 1;
           }
+          /* AX: a ring per mark, a filled dot with a yellow ring per done order */
+          if (showAX && cfg.main && !side && geo.length) {
+            const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
+              at = (t) => {
+                const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
+                return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : null;
+              };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.setLineDash([]);
+            Object.entries(ax).forEach(([n, a]) => {
+              if (axOff.has(n)) return;
+              g.lineWidth = 1.25;
+              const mq = Math.max(1e-9, ...(a.sim || []).map((m) => m[3]));
+              (a.sim || []).forEach(([t, sd, p, q]) => {
+                const x = at(t);
+                if (x == null) return;
+                g.strokeStyle = sd > 0 ? "#0a9a3c" : "#e0162b";
+                g.beginPath();
+                g.arc(x, Y(p), 2 + 4 * Math.sqrt(q / mq), 0, 7);
+                g.stroke();
+              });
+              (a.used || []).forEach(([t, sd, p]) => {
+                const x = at(t);
+                if (x == null) return;
+                g.fillStyle = sd > 0 ? "#0a9a3c" : "#e0162b";
+                g.beginPath();
+                g.arc(x, Y(p), 3, 0, 7);
+                g.fill();
+                g.lineWidth = 2;
+                g.strokeStyle = "#f5b800";
+                g.beginPath();
+                g.arc(x, Y(p), 5.5, 0, 7);
+                g.stroke();
+              });
+            });
+            g.restore();
+            g.lineWidth = 1;
+          }
           /* my orders (O) */
           const ords = showOrders ? orders : orders.filter((o) => o.t1 == null);  // O off: working orders stay, executed / ended ones hidden
           if (ords.length) {
@@ -12464,7 +12551,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 108;
+      const DEFAULTS_VER = 109;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12506,6 +12593,8 @@
           showGW,
           showZG,
           showFL,
+          showAX,
+          axOff: [...axOff],
           showZB,
           showVW,
           showV2,
@@ -12684,6 +12773,10 @@
           setShowGW(st.showGW);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
+        /* AX: on by default since version 109 */
+        if (st.dv >= 109 && Array.isArray(st.axOff)) axOff = new Set(st.axOff);
+        if (st.dv >= 109 && typeof st.showAX === "boolean")
+          setShowAX(st.showAX);
         if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
         if (st.dv >= 100 && typeof st.showBP === "boolean")
@@ -13058,6 +13151,8 @@
       $("gwTog").onclick = () => setShowGW(!showGW);
       $("zgTog").onclick = () => setShowZG(!showZG);
       $("flTog").onclick = () => setShowFL(!showFL);
+      $("axTog").onclick = () => setShowAX(!showAX);
+      setShowAX(showAX);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
       $("v2Tog").onclick = () => setShowV2(!showV2);
@@ -13290,6 +13385,7 @@
       loadVol();
       loadI();
       loadFills();
+      loadAX();
       {
         const s = document.createElement("script");
         s.onload = () => schedule();
