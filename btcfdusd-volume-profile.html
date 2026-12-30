@@ -4498,10 +4498,13 @@
           vwzls: ["zl", 1, "The vws sale, only while the close is at or over the close of the bar where the zigzag leg turned up. A down leg ends it."],
           vwzlb: ["zl", -1, "The vwb buy, only while the close is at or under the close of the bar where the zigzag leg turned down. An up leg ends it."],
           algrng: ["rng", 0, "vwzbs and vwzbb together from 06:00 UTC: a side never gets more than half the size ahead of the other."],
+          algqt: ["qt", 0, "Follows the direction of the last 48 hours, only while the market is quiet (hourly volatility under its one-year median); flat while it is loud. Read once an hour; the side changes only past a dead band of 0.1 day vol. Dots: where its position would change (to long, short or flat), at that hour's close; a bigger dot = from one side straight to the other."],
+          algqa: ["qa", 0, "algqt, but flat too while the slow trend (the sign of the moves over 1 to 60 days) is against its side. Dots: where its position would change, at that hour's close."],
+          algval: ["val", 0, "Each day at 00:00 UTC it holds, of its base, the share of the 1 to 100 day averages the price is over (half the base while the market is loud). The change from the day before is bought or sold through the day like vwb / vws. Dots: that day's vwb / vws fills, sized by the change; a day with no change has none."],
           algvz: ["vz", 0, "Buys the zigzag's down breaks (a bid at that 5m close, pulled at the next leg up) while the 12 h VWAP is 0.5% or more over yesterday's VWAP and yesterday's close is over its 40-day mean; 3 x the size at 1.5%. Each buy sells at its entry + its distance to the day's VWAP, else at the next up break's close, or at a leg up closing under its entry. Up to 5 at once, no stop. Dots: a bid filled (blue), its sale (red); as if it ran all the time."],
         };
       let ax = {},
-        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng", "algvz"]),
+        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng", "algqt", "algqa", "algval", "algvz"]),
         axSel = null;
       function axChips() {
         const el = $("axNames"),
@@ -4519,15 +4522,16 @@
             else axSel = n;
             axChips();
             schedule();
+            loadAXh();
           };
           el.appendChild(b);
         });
         $("axNote").textContent = axSel
-          ? axSel + ": " + AXN[axSel][2] + (AXN[axSel][0] === "vz" ? "" : AXW) + " " + (a || []).length + " in the days shown."
+          ? axSel + ": " + AXN[axSel][2] + (["v", "zb", "zl", "rng"].includes(AXN[axSel][0]) ? AXW : "") + " " + (a || []).length + " in the days shown."
           : "";
       }
       async function axK(sym, iv, st, en) {
-        const step = { "1m": 6e4, "5m": 3e5, "1d": 864e5 }[iv], out = [];
+        const step = { "1m": 6e4, "5m": 3e5, "1h": 36e5, "1d": 864e5 }[iv], out = [];
         while (st < en) {
           let j;
           for (const h of REST) {
@@ -4657,10 +4661,83 @@
           }
           try { localStorage.setItem("ax-marks-v1", JSON.stringify(K)); } catch {}
           ax = K;
+          axVal();
           axChips();
           schedule();
+          loadAXh();
         } catch {}
         setTimeout(loadAX, 300000);
+      }
+      /* algval's dots: each day's vwb / vws marks, sized by that day's change of target (ax._val: day -> change, share of the base) */
+      function axVal() {
+        const out = [];
+        for (const [d, g] of Object.entries(ax._val || {}))
+          if (g) (ax[g > 0 ? "vwb" : "vws"] || []).forEach(([t, sd, p, q]) => t >= +d && t < +d + 864e5 && out.push([t, sd, p, q * Math.abs(g)]));
+        ax.algval = out.sort((a, b) => a[0] - b[0]);
+      }
+      /* the hourly rules (algqt, algqa, algval): 14,000 hourly closes, read once an hour and only while one of them is on */
+      let axH = 0;
+      async function loadAXh() {
+        const HOUR = 36e5, DAY = 864e5, now = Date.now(), end = Math.floor(now / HOUR) * HOUR;
+        if (axH === end || ["algqt", "algqa", "algval"].every((n) => axOff.has(n))) return;
+        axH = end;
+        try {
+          const d0 = Math.floor(now / DAY) * DAY - 3 * DAY,
+            [hk, fk] = await Promise.all([axK("BTCUSDT", "1h", d0 - DAY - 14000 * HOUR, end), axK(SYM, "1h", d0 - 2 * HOUR, end)]),
+            c = hk.map((x) => +x[4]), th = hk.map((x) => x[0] + HOUR), n = c.length,
+            fp = new Map(fk.map((x) => [x[0] + HOUR, +x[4]])),
+            r2 = c.map((x, i) => (i ? Math.log(x / c[i - 1]) ** 2 : 0)),
+            ew = (al, i0) => { let e = r2[i0]; return r2.map((x, i) => (i <= i0 ? Math.sqrt(i < i0 ? NaN : e) : Math.sqrt((e += al * (x - e))))); },
+            v = ew(2 / 481, 0), v2 = ew(2 / 961, 1), SLOW = [1, 2, 3, 5, 7, 10, 14, 20, 30, 40, 60],
+            R = { algqt: [], algqa: [] }, prev = { algqt: null, algqa: null };
+          if (n < 13000) throw 0;
+          let cur = 0;
+          for (let i = 48; i < n; i++) {
+            const mv = Math.log(c[i] / c[i - 48]), b = 0.1 * v[i] * Math.sqrt(24);
+            cur = mv > b ? 1 : mv < -b ? -1 : cur;
+            if (th[i] < d0 - HOUR) continue;
+            const w = v.slice(i - 8760, i).sort((p, q) => p - q), quiet = v[i] < (w[4379] + w[4380]) / 2,
+              slow = SLOW.reduce((p, d) => p + Math.sign(c[i] / c[i - d * 24] - 1), 0),
+              want = { algqt: quiet ? cur : 0, algqa: quiet && cur * slow > 0 ? cur : 0 };
+            for (const nm in want) {
+              const d = want[nm] - prev[nm];
+              if (prev[nm] != null && d && th[i] >= d0 && fp.has(th[i])) R[nm].push([th[i], Math.sign(d), fp.get(th[i]), Math.abs(d)]);
+              prev[nm] = want[nm];
+            }
+          }
+          const cs = [0], tgt = {};
+          c.forEach((x) => cs.push(cs[cs.length - 1] + x));
+          for (let D = d0 - DAY; D <= Math.floor(now / DAY) * DAY; D += DAY) {
+            const iE = th.indexOf(D);
+            if (iE < 11000) continue;
+            let dial = 0;
+            for (let L = 1; L <= 100; L++) {
+              const K = 24 * L;
+              let on = true;
+              for (let i = iE - 5999; i <= iE; i++) {
+                const m = (cs[i + 1] - cs[i + 1 - K]) / K;
+                on = c[i] > m * (on ? 0.99 : 1.01);
+              }
+              dial += on;
+            }
+            const w = v2.slice(iE - 8760, iE).sort((p, q) => p - q), qp = 0.8 * 8759, q0 = Math.floor(qp);
+            tgt[D] = v2[iE] > w[q0] + (qp - q0) * (w[q0 + 1] - w[q0]) ? 0.5 : dial / 100;
+          }
+          let K = {};
+          try { K = JSON.parse(localStorage.getItem("ax-marks-v1")) || {}; } catch {}
+          for (const nm in R) {
+            const old = (K[nm] || []).filter((x) => x[0] >= d0), last = old.length ? old[old.length - 1][0] : 0;
+            K[nm] = old.concat(R[nm].filter((x) => x[0] > last));
+          }
+          const val = Object.fromEntries(Object.entries(K._val || {}).filter(([d]) => +d >= d0));
+          for (const D in tgt) if (+D >= d0 && !(D in val) && tgt[+D - DAY] != null) val[D] = Math.round((tgt[D] - tgt[+D - DAY]) * 100) / 100;
+          K._val = val;
+          try { localStorage.setItem("ax-marks-v1", JSON.stringify(K)); } catch {}
+          ax = K;
+          axVal();
+          axChips();
+          schedule();
+        } catch { axH = 0; }
       }
       function loadI() {
         const s = document.createElement("script");
@@ -12687,7 +12764,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 111;
+      const DEFAULTS_VER = 112;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12908,8 +12985,8 @@
           setShowGW(st.showGW);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
-        /* Algos: vwzbs and vwzbb on by default since version 111 */
-        if (st.dv >= 111 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
+        /* Algos: vwzbs and vwzbb on by default since version 112 */
+        if (st.dv >= 112 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
         if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
         if (st.dv >= 100 && typeof st.showBP === "boolean")
