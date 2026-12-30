@@ -4505,14 +4505,17 @@
           algval: ["val", 0, "Each day at 00:00 UTC it holds, of its base, the share of the 1 to 100 day averages the price is over (half the base while the market is loud). The change from the day before is bought or sold through the day like vwb / vws. Dots: that day's vwb / vws fills, sized by the change; a day with no change has none."],
           algvz: ["vz", 0, "Buys the zigzag's down breaks (a bid at that 5m close, pulled at the next leg up) while the 12 h VWAP is 0.5% or more over yesterday's VWAP and yesterday's close is over its 40-day mean; 3 x the size at 1.5%. Each buy sells at its entry + its distance to the day's VWAP, else at the next up break's close, or at a leg up closing under its entry. Up to 5 at once, no stop. Dots: a bid filled (blue), its sale (red); as if it ran all the time."],
         };
+      /* axJ: j.js next to the page (no file: nothing), one more name worked out elsewhere:
+         window.J = { n: name, w: words, d: { day: [[time, 1 buy / -1 sell, price, qty], ...] } } */
       let ax = {},
+        axJ = null,
         axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng", "algdb", "algds", "algqt", "algqa", "algval", "algvz"]),
         axSel = null;
       function axChips() {
         const el = $("axNames"),
           a = ax[axSel];
         el.innerHTML = "";
-        Object.keys(AXN).forEach((n) => {
+        Object.keys(AXN).concat(axJ ? [axJ.n] : []).forEach((n) => {
           const b = document.createElement("button");
           b.textContent = n;
           b.className = axOff.has(n) ? "" : "a";
@@ -4529,7 +4532,7 @@
           el.appendChild(b);
         });
         $("axNote").textContent = axSel
-          ? axSel + ": " + AXN[axSel][2] + (["v", "zb", "zl", "rng"].includes(AXN[axSel][0]) ? AXW : "") + " " + (a || []).length + " in the days shown."
+          ? axSel + ": " + (AXN[axSel] ? AXN[axSel][2] + (["v", "zb", "zl", "rng"].includes(AXN[axSel][0]) ? AXW : "") : axJ ? axJ.w : "") + " " + (a || []).length + " in the days shown."
           : "";
       }
       async function axK(sym, iv, st, en) {
@@ -4694,6 +4697,20 @@
         for (const [d, g] of Object.entries(ax._val || {}))
           if (g) (ax[g > 0 ? "vwb" : "vws"] || []).forEach(([t, sd, p, q]) => t >= +d && t < +d + 864e5 && out.push([t, sd, p, q * Math.abs(g)]));
         ax.algval = out.sort((a, b) => a[0] - b[0]);
+        if (axJ) ax[axJ.n] = [].concat(...Object.values(axJ.d || {})).filter((x) => x[0] >= Math.floor(Date.now() / 864e5) * 864e5 - 3 * 864e5).sort((a, b) => a[0] - b[0]);
+      }
+      function loadJ() {
+        const s = document.createElement("script");
+        s.onload = s.onerror = () => {
+          s.remove();
+          axJ = window.J && window.J.n ? window.J : null;
+          axVal();
+          axChips();
+          schedule();
+          setTimeout(loadJ, 3600000);
+        };
+        s.src = "j.js?t=" + Date.now();
+        document.head.appendChild(s);
       }
       /* the hourly rules (algqt, algqa, algval): 14,000 hourly closes, read once an hour and only while one of them is on */
       let axH = 0;
@@ -9846,7 +9863,7 @@
             g.lineWidth = 0.75;
             g.strokeStyle = "#fff";
             Object.entries(ax).forEach(([n, a]) => {
-              if (axOff.has(n) || !AXN[n]) return;
+              if (axOff.has(n) || !(AXN[n] || (axJ && axJ.n === n))) return;
               g.globalAlpha = axSel && axSel !== n ? 0.2 : 1;
               const mq = Math.max(1e-9, ...a.map((m) => m[3]));
               a.forEach(([t, sd, p, q]) => {
@@ -13615,6 +13632,7 @@
       loadFills();
       axChips();
       loadAX();
+      loadJ();
       {
         const s = document.createElement("script");
         s.onload = () => schedule();
