@@ -663,7 +663,7 @@
               ><button
                 id="r12Tog"
                 class="a"
-                title="R12: the VWAP of the last 12 hours (teal line), BTCUSDT's in FDUSD: the 144 closed 5m candles before each point. It does not start again at 00:00 UTC. A point at each 5m close, never changed after"
+                title="R12: the VWAP of the last 12 hours (pale orange line), BTCUSDT's in FDUSD: the 144 closed 5m candles before each point. It does not start again at 00:00 UTC. A point at each 5m close, never changed after"
               >
                 R12
               </button
@@ -8516,7 +8516,7 @@
             let d = null, pv = 0, vv = 0, vf = 0, lf = {}, bz = {}, whole = false, yv = null;
             /* R12, R24, R7D: the candles of the last 12 h / 24 h / 7 days, their sums */
             const fl = [], v2 = [], rq = [],
-              RL = [[showR12, 432e5, "#00838f", 2], [showR24, 864e5, "#ffa726", 3.5], [showR7, 6048e5, "#bf360c", 5]]
+              RL = [[showR12, 432e5, "#ffcc80", 2], [showR24, 864e5, "#ffa726", 3.5], [showR7, 6048e5, "#bf360c", 5]]
                 .filter((r) => r[0]).map(([, w, col, lw]) => ({ w, col, lw, p: 0, v: 0, h: 0, pts: [] }));
             /* the lines reach the oldest candle: their sums start with the 7 days before it */
             if (RL.length && i === 0 && k5.length) {
