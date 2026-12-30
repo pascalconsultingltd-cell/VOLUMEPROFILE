@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- How far the close, the day's VWAP (VW) and the rolling VWAPs of 12 h / 24 h / 7 days (R12, R24, R7D) sit from the rolling 30-day VWAP (R1M),
-     in % of R1M: one bell per line, a count at each closed 5m bar of BTCUSDT since 2018, and a mark for now.
+     in % of R1M: one bell per line, side by side, prices up the side (the same scale for all: R1M now x the distance), a count at each closed
+     5m bar of BTCUSDT since 2017, and a mark for now.
      Dark bars: the middle 90% of the time; pale bars: the 5% on each side. Data: vwb.js (vwb.py); now: Binance's 5m candles, read again every 5 minutes. -->
 <html>
 <head>
@@ -15,7 +16,7 @@
   svg { display: block; width: 100%; }
   svg text { font: 11px ui-monospace, Menlo, monospace; fill: #263238; }
   svg text.mu { fill: #607d8b; }
-  svg text.now { fill: #0d47a1; font-weight: bold; }
+  svg text.now { fill: #0d47a1; font-weight: bold; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
   #tip { position: fixed; pointer-events: none; background: #263238; color: #fff; padding: 4px 8px; border-radius: 4px; display: none; white-space: nowrap; z-index: 2; }
 </style>
 </head>
@@ -23,7 +24,7 @@
 <div id="bar">
   <b>Distance to the 30-day VWAP (R1M)</b>
   <select id="per" title="all the years, or one period"></select>
-  <span>bucket</span><select id="bk" title="width of a bar, in % of R1M"></select>
+  <span>bucket</span><select id="bk" title="height of a bar, in % of R1M"></select>
   <span>range</span><select id="rg" title="auto: 99% of the time of the widest bell; else that many % on each side"></select>
   <span id="info"></span>
 </div>
@@ -31,10 +32,10 @@
 <div id="tip"></div>
 <script src="vwb.js?v=1"></script>
 <script>
-const SER = [["close", "Close", "#263238"], ["vw", "VW, the day's VWAP", "#ef6c00"], ["r12", "R12, last 12 h", "#ffcc80"], ["r24", "R24, last 24 h", "#ffa726"], ["r7d", "R7D, last 7 days", "#bf360c"]];
+const SER = [["close", "Close", "#263238"], ["vw", "VW day", "#ef6c00"], ["r12", "R12", "#ffcc80"], ["r24", "R24", "#ffa726"], ["r7d", "R7D", "#bf360c"]];
 const $ = (i) => document.getElementById(i), NB = Math.round(-2 * VWB.lo / VWB.bin), YS = Object.keys(VWB.h.close).map(Number).sort();
-const pct = (x, d = 1) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d) + "%";
-let NOW = null, nowAt = 0, rows = [];
+const pct = (x, d = 1) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d) + "%", px = (x) => Math.round(x).toLocaleString("en");
+let NOW = null, nowAt = 0, cols = [];
 /* the controls */
 [["all", "all, " + YS[0] + " to " + VWB.to], ["new", "2024 to " + VWB.to]].concat(YS.slice().reverse().map((y) => [y, y])).forEach(([v, t]) => $("per").add(new Option(t, v)));
 [0.1, 0.2, 0.5, 1, 2].forEach((b) => $("bk").add(new Option(b + "%", b)));
@@ -65,66 +66,67 @@ function under(a, tot, x) {
   return (s + (n < NB ? a[n] * (f - n) : 0)) / tot;
 }
 function draw() {
-  const W = $("s").clientWidth || innerWidth, L = 10, R = 10, top = 6, ax = 26, n = SER.length,
-    rh = Math.max(W < 700 ? 124 : 96, Math.floor((innerHeight - $("bar").offsetHeight - top - ax - 8) / n)), H = top + n * rh + ax,
-    bk = +$("bk").value, f = Math.round(bk / VWB.bin);
+  const W = $("s").clientWidth || innerWidth, nar = W < 700, L = nar ? 44 : 58, R = nar ? 4 : 46, top = 46, bot = 8, n = SER.length,
+    H = Math.max(420, innerHeight - $("bar").offsetHeight - 6), bk = +$("bk").value, f = Math.round(bk / VWB.bin), cw = (W - L - R) / n;
   const D = SER.map(([k]) => { const a = counts(k), tot = a.reduce((s, v) => s + v, 0); return { a, tot, q: [0.005, 0.05, 0.5, 0.95, 0.995].map((q) => quant(a, tot, q)) }; });
   let lo, hi;
   if ($("rg").value === "auto") { lo = Math.floor(Math.min(...D.map((d) => d.q[0])) / bk) * bk; hi = Math.ceil(Math.max(...D.map((d) => d.q[4])) / bk) * bk; }
   else { hi = +$("rg").value; lo = -hi; }
-  const X = (v) => L + (v - lo) / (hi - lo) * (W - L - R), step = [0.5, 1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= (W < 600 ? 7 : 14)) || 40;
+  /* up = dearer; the same scale under every bell */
+  const Y = (v) => top + (hi - v) / (hi - lo) * (H - top - bot), step = [0.5, 1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= 16) || 40;
   let o = "";
-  /* the grid, the same prices under every bell */
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
     const z = Math.abs(v) < 1e-9;
-    o += `<line x1="${X(v)}" x2="${X(v)}" y1="${top}" y2="${H - ax}" stroke="${z ? "#263238" : "#eceff1"}" stroke-width="1"/>`;
-    o += `<text class="${z ? "" : "mu"}" x="${X(v)}" y="${H - ax + 14}" text-anchor="middle">${z ? "R1M" : pct(v, step < 1 ? 1 : 0)}</text>`;
+    o += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${z ? "#263238" : "#eceff1"}" stroke-width="1"/>`;
+    /* left: the price at that distance from R1M now (the % until now is loaded); right: the % */
+    o += `<text class="${z ? "" : "mu"}" x="${L - 5}" y="${Y(v) + 4}" text-anchor="end">${NOW ? px(NOW.rm * (1 + v / 100)) : z ? "R1M" : pct(v, step < 1 ? 1 : 0)}</text>`;
+    if (!nar) o += `<text class="${z ? "" : "mu"}" x="${W - R + 5}" y="${Y(v) + 4}">${z ? "R1M" : pct(v, step < 1 ? 1 : 0)}</text>`;
   }
-  rows = [];
-  SER.forEach(([k, name, col], r) => {
-    const d = D[r], y0 = top + r * rh, base = y0 + rh - 8, nar = W < 700, sh = nar ? 13 : 0, ph = rh - 44 - sh, B = [];
+  cols = [];
+  SER.forEach(([k, name, col], c) => {
+    const d = D[c], x0 = L + c * cw, pw = cw - 10, B = [];
     for (let v = lo; v < hi - 1e-9; v += bk) {
       const i0 = Math.round((v - VWB.lo) / VWB.bin);
       let s = 0;
       for (let i = Math.max(0, i0); i < Math.min(NB, i0 + f); i++) s += d.a[i];
       B.push([v, s / d.tot]);
     }
-    const mx = Math.max(...B.map((b) => b[1])) || 1, bw = X(lo + bk) - X(lo), gap = bw > 4 ? 1 : 0;
+    const mx = Math.max(...B.map((b) => b[1])) || 1, bh = Y(lo) - Y(lo + bk), gap = bh > 4 ? 1 : 0;
     B.forEach(([v, s]) => {
       if (!(s > 0)) return;
-      const h = Math.max(1, s / mx * ph), mid = v + bk / 2 >= d.q[1] && v + bk / 2 <= d.q[3];
-      o += `<rect x="${X(v) + gap / 2}" y="${base - h}" width="${Math.max(0.5, bw - gap)}" height="${h}" fill="${mid ? "#78909c" : "#cfd8dc"}"/>`;
+      const w = Math.max(1, s / mx * pw), mid = v + bk / 2 >= d.q[1] && v + bk / 2 <= d.q[3];
+      o += `<rect x="${x0}" y="${Y(v + bk) + gap / 2}" width="${w}" height="${Math.max(0.5, bh - gap)}" fill="${mid ? "#78909c" : "#cfd8dc"}"/>`;
     });
-    o += `<line x1="${L}" x2="${W - R}" y1="${base}" y2="${base}" stroke="#b0bec5"/>`;
-    o += `<rect x="${L}" y="${y0 + 6}" width="14" height="5" fill="${col}"/><text x="${L + 20}" y="${y0 + 12}" font-weight="bold">${name}</text>`;
-    /* narrow screen: the figures under the name */
-    o += `<text class="mu" x="${nar ? L : W - R}" y="${y0 + 12 + sh}" text-anchor="${nar ? "start" : "end"}">middle ${pct(d.q[2])}, 90% of the time ${pct(d.q[1])} to ${pct(d.q[3])}</text>`;
-    /* now: a line, its distance and the share of the time under it */
+    o += `<line x1="${x0}" x2="${x0}" y1="${top}" y2="${H - bot}" stroke="#b0bec5"/>`;
+    o += `<rect x="${x0}" y="6" width="14" height="5" fill="${col}"/><text x="${x0 + 18}" y="12" font-weight="bold">${name}</text>`;
+    o += `<text class="mu" x="${x0}" y="26">mid ${pct(d.q[2])}</text><text class="mu" x="${x0}" y="39">${pct(d.q[1], nar ? 0 : 1)} ${pct(d.q[3], nar ? 0 : 1)}</text>`;
+    /* now: a line at its price, its distance and the share of the time under it */
     if (NOW && Number.isFinite(NOW[k])) {
-      const v = NOW[k], u = under(d.a, d.tot, v), out = v < lo || v > hi, x = X(Math.max(lo, Math.min(hi, v))), left = x > W / 2;
-      o += `<line x1="${x}" x2="${x}" y1="${y0 + 20 + sh}" y2="${base}" stroke="#0d47a1" stroke-width="2"${out ? ' stroke-dasharray="4 3"' : ""}/>`;
-      o += `<path d="M${x - 5} ${y0 + 18 + sh}L${x + 5} ${y0 + 18 + sh}L${x} ${y0 + 26 + sh}Z" fill="#0d47a1"/>`;
-      o += `<text class="now" x="${x + (left ? -9 : 9)}" y="${y0 + 28 + sh}" text-anchor="${left ? "end" : "start"}">now ${pct(v, 2)}${out ? " (off the range)" : ""}, over ${Math.round(u * 100)}% of the time</text>`;
+      const v = NOW[k], u = under(d.a, d.tot, v), out = v < lo || v > hi, y = Y(Math.max(lo, Math.min(hi, v)));
+      o += `<line x1="${x0}" x2="${x0 + cw - 4}" y1="${y}" y2="${y}" stroke="#0d47a1" stroke-width="2"${out ? ' stroke-dasharray="4 3"' : ""}/>`;
+      o += `<path d="M${x0 + cw - 4} ${y}l7 -5v10Z" fill="#0d47a1"/>`;
+      o += `<text class="now" x="${x0 + cw - 6}" y="${y - 6}" text-anchor="end">${nar ? "" : "now " + px(NOW.rm * (1 + v / 100)) + " "}${pct(v, 2)}</text>`;
+      o += `<text class="now" x="${x0 + cw - 6}" y="${y + 15}" text-anchor="end">over ${Math.round(u * 100)}%</text>`;
     }
-    rows.push({ y0, y1: y0 + rh, B, d, name });
+    cols.push({ x0, x1: x0 + cw, B, d, name });
   });
   const s = $("s");
   s.setAttribute("height", H); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = o;
-  s._g = { lo, hi, L, R, W, bk };
-  const t = D[0].tot;
-  $("info").textContent = `${Math.round(t).toLocaleString("en")} five-minute bars, BTCUSDT. Dark: the middle 90% of the time. ` +
-    (NOW ? `Now: last closed 5m bar ${new Date(nowAt).toISOString().slice(11, 16)} UTC, R1M ${NOW.rm.toFixed(0)}.` : "Now: loading\u2026");
+  s._g = { lo, hi, top, bot, H, bk };
+  $("info").textContent = `${Math.round(D[0].tot).toLocaleString("en")} five-minute bars, BTCUSDT. Dark: the middle 90% of the time (its two ends under each name). "over 52%": dearer than 52% of the time. ` +
+    (NOW ? `Prices: R1M now (${px(NOW.rm)}) x the distance. Now: last closed 5m bar ${new Date(nowAt).toISOString().slice(11, 16)} UTC.` : "Now: loading\u2026");
 }
 /* hover: the bar under the pointer */
 $("s").onmousemove = (e) => {
-  const s = $("s"), g = s._g, b = s.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, r = rows.find((q) => y >= q.y0 && y < q.y1), tip = $("tip");
+  const s = $("s"), g = s._g, b = s.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, r = cols.find((q) => x >= q.x0 && x < q.x1), tip = $("tip");
   if (!g || !r) return (tip.style.display = "none");
-  const v = g.lo + (x - g.L) / (g.W - g.L - g.R) * (g.hi - g.lo), c = r.B.find((q) => v >= q[0] && v < q[0] + g.bk);
+  const v = g.hi - (y - g.top) / (g.H - g.top - g.bot) * (g.hi - g.lo), c = r.B.find((q) => v >= q[0] && v < q[0] + g.bk);
   if (!c) return (tip.style.display = "none");
   const u = under(r.d.a, r.d.tot, c[0]);
-  tip.textContent = `${r.name}: ${pct(c[0])} to ${pct(c[0] + g.bk)}, ${(c[1] * 100).toFixed(c[1] < 0.01 ? 2 : 1)}% of the time; ${(u * 100).toFixed(1)}% under, ${((1 - u - c[1]) * 100).toFixed(1)}% over`;
+  tip.textContent = `${r.name}: ${pct(c[0])} to ${pct(c[0] + g.bk)}` + (NOW ? ` (${px(NOW.rm * (1 + c[0] / 100))} to ${px(NOW.rm * (1 + (c[0] + g.bk) / 100))})` : "") +
+    `, ${(c[1] * 100).toFixed(c[1] < 0.01 ? 2 : 1)}% of the time; ${(u * 100).toFixed(1)}% under, ${((1 - u - c[1]) * 100).toFixed(1)}% over`;
   tip.style.display = "block";
-  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 6, e.clientX + 12) + "px";
+  tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 6, e.clientX + 12)) + "px";
   tip.style.top = e.clientY + 14 + "px";
 };
 $("s").onmouseleave = () => ($("tip").style.display = "none");
