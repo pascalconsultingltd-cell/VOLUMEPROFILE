@@ -4498,9 +4498,10 @@
           vwzls: ["zl", 1, "The vws sale, only while the close is at or over the close of the bar where the zigzag leg turned up. A down leg ends it."],
           vwzlb: ["zl", -1, "The vwb buy, only while the close is at or under the close of the bar where the zigzag leg turned down. An up leg ends it."],
           algrng: ["rng", 0, "vwzbs and vwzbb together from 06:00 UTC: a side never gets more than half the size ahead of the other."],
+          algvz: ["vz", 0, "Buys the zigzag's down breaks (a bid at that 5m close, pulled at the next leg up) while the 12 h VWAP is 0.5% or more over yesterday's VWAP and yesterday's close is over its 40-day mean; 3 x the size at 1.5%. Each buy sells at its entry + its distance to the day's VWAP, else at the next up break's close, or at a leg up closing under its entry. Up to 5 at once, no stop. Dots: a bid filled (blue), its sale (red); as if it ran all the time."],
         };
       let ax = {},
-        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng"]),
+        axOff = new Set(["vws", "vwb", "vwzls", "vwzlb", "algrng", "algvz"]),
         axSel = null;
       function axChips() {
         const el = $("axNames"),
@@ -4522,7 +4523,7 @@
           el.appendChild(b);
         });
         $("axNote").textContent = axSel
-          ? axSel + ": " + AXN[axSel][2] + AXW + " " + (a || []).length + " in the days shown."
+          ? axSel + ": " + AXN[axSel][2] + (AXN[axSel][0] === "vz" ? "" : AXW) + " " + (a || []).length + " in the days shown."
           : "";
       }
       async function axK(sym, iv, st, en) {
@@ -4547,9 +4548,10 @@
         try {
           const DAY = 864e5, M5 = 3e5, now = Date.now(),
             d0 = Math.floor(now / DAY) * DAY - 3 * DAY, end = Math.floor(now / M5) * M5,
-            [u, f5, m1, dd] = await Promise.all([
+            [u, f5, m1, dd, fd] = await Promise.all([
               axK("BTCUSDT", "5m", d0 - 3 * DAY, end), axK(SYM, "5m", d0 - 3 * DAY, end),
-              axK(SYM, "1m", d0, end), axK("BTCUSDT", "1d", d0 - 31 * DAY, Math.floor(now / DAY) * DAY)]),
+              axK(SYM, "1m", d0, end), axK("BTCUSDT", "1d", d0 - 31 * DAY, Math.floor(now / DAY) * DAY),
+              axK(SYM, "1d", d0 - 45 * DAY, Math.floor(now / DAY) * DAY)]),
             n = u.length, t = u.map((x) => x[0]),
             [O, H, L, C, V] = [1, 2, 3, 4, 5].map((i) => u.map((x) => +x[i])),
             f = new Map(f5.map((x) => [x[0], +x[4]])), m = new Map(m1.map((x) => [x[0], [+x[2], +x[3]]])),
@@ -4573,17 +4575,49 @@
           const zb = { 1: null, "-1": null }, zl = { 1: null, "-1": null },
             R = Object.fromEntries(Object.keys(AXN).map((k) => [k, []]));
           let ph = Infinity, pl = -Infinity, a = 0, s = 0, day = null, cv = 0, e30 = 1, done = {}, pos = 0;
+          /* algvz: the day's VWAP, yesterday's, the 12 h one; its bids and trades */
+          const p0 = (H[0] + L[0] + C[0]) / 3 * V[0], cp = [0, p0], cq = [0, V[0]], lots = [],
+            fdc = fd.map((x) => [Math.floor(x[0] / DAY), +x[4]]),
+            upDay = (d) => {
+              const c = fdc.filter((x) => x[0] < d).slice(-40).map((x) => x[1]);
+              return c.length === 40 && c[39] > c.reduce((p, q) => p + q, 0) / 40;
+            };
+          let vd = Math.floor(t[0] / DAY), pv = p0, vq = V[0], whole = t[0] % DAY === 0, yv = null;
           for (let k = 1; k < n; k++) {
-            const fc = f.has(t[k]) ? f.get(t[k]) : C[k];
+            const fc = f.has(t[k]) ? f.get(t[k]) : C[k], dK = Math.floor(t[k] / DAY);
+            let ev = 0, turn = 0;
+            if (dK !== vd) yv = whole && vq > 0 && dK === vd + 1 ? pv / vq : null, (vd = dK), (pv = vq = 0), (whole = t[k] % DAY === 0);
+            const pp = (H[k] + L[k] + C[k]) / 3 * (fc / C[k]) * V[k];
+            pv += pp; vq += V[k]; cp.push(cp[k] + pp); cq.push(cq[k] + V[k]);
+            const jr = k + 1 - 144, rw = jr >= 0 && cq[k + 1] > cq[jr] ? (cp[k + 1] - cp[jr]) / (cq[k + 1] - cq[jr]) : null;
             if (F[k] !== F[k - 1]) {
+              turn = F[k];
               if (F[k - 1] > 0) ph = Math.max(...H.slice(a, k));
               else pl = Math.min(...L.slice(a, k));
               a = k; zb[-F[k]] = null; if (s === -F[k]) s = 0;
               zl[F[k]] = fc; zl[-F[k]] = null;
             }
-            if (C[k] > ph && s !== 1) s = 1, (zb[1] = fc);
-            else if (C[k] < pl && s !== -1) s = -1, (zb[-1] = fc);
+            if (C[k] > ph && s !== 1) s = ev = 1, (zb[1] = fc);
+            else if (C[k] < pl && s !== -1) s = ev = -1, (zb[-1] = fc);
             if (t[k] < d0 || t[k] + 2 * M5 > end) continue;
+            for (const l of lots.slice()) {
+              if (l.st === "in") turn === 1 && lots.splice(lots.indexOf(l), 1);
+              else if (ev === 1 || (turn === 1 && fc < l.p)) l.x = fc;
+              else if (turn === -1) l.x = null;
+            }
+            if (ev === -1 && yv != null && rw != null && rw - yv >= 0.005 * fc && (t[k] % DAY) / M5 < 286 && lots.length < 5 && upDay(dK))
+              lots.push({ st: "in", p: fc, tp: Math.round((fc + Math.abs(fc - pv / vq)) * 100) / 100, x: null, q: rw - yv >= 0.015 * fc ? 3 : 1, end: (dK + 1) * DAY - M5 });
+            for (let x = t[k] + M5; x < t[k] + 2 * M5; x += 6e4) {
+              const mm = m.get(x);
+              if (mm)
+                for (const l of lots.slice()) {
+                  const w = Math.min(l.tp, l.x == null ? l.tp : l.x);
+                  if (l.st === "in") {
+                    if (x >= l.end) lots.splice(lots.indexOf(l), 1);
+                    else if (mm[1] < l.p) (l.st = "held"), (l.tf = x), R.algvz.push([x, 1, l.p, l.q]);
+                  } else if (l.tf !== x && mm[0] > w) R.algvz.push([x, -1, w, l.q]), lots.splice(lots.indexOf(l), 1);
+                }
+            }
             const dS = Math.floor(t[k] / DAY) * DAY;
             if (dS !== day) {
               day = dS; cv = 0; pos = 0; done = Object.fromEntries(Object.keys(AXN).map((x) => [x, 0]));
@@ -4602,6 +4636,7 @@
               },
               open = (g, sd) => g === "v" || ((g = (g === "zl" ? zl : zb)[sd]) != null && sd * (c - g) >= 0);
             for (const [nm, [g, sd]] of Object.entries(AXN)) {
+              if (g === "vz") continue;
               if (g === "rng") {
                 if (t[k] - dS < 6 * 36e5) continue;
                 for (const d of [1, -1]) {
@@ -12652,7 +12687,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 110;
+      const DEFAULTS_VER = 111;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12873,8 +12908,8 @@
           setShowGW(st.showGW);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
-        /* Algos: vwzbs and vwzbb on by default since version 110 */
-        if (st.dv >= 110 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
+        /* Algos: vwzbs and vwzbb on by default since version 111 */
+        if (st.dv >= 111 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
         if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
         if (st.dv >= 100 && typeof st.showBP === "boolean")
