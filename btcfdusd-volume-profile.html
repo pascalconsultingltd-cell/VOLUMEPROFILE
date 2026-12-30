@@ -117,6 +117,16 @@
       body:not(.xt) .ctl .ttl:not(:has(button:not([data-x]), button.a)) {
         display: none;
       }
+      #axNote {
+        font-size: 11px;
+        color: var(--mu);
+        max-width: 560px;
+        white-space: normal;
+        line-height: 1.3;
+      }
+      #axNote:empty {
+        display: none;
+      }
       #xtLbl {
         flex: 1 1 100%;
         display: flex;
@@ -842,6 +852,16 @@
                 SW
               </button></span></span
         ></span>
+        <span class="grp" title="Algos: the marks of ax.js on the main chart, one button per name"
+          ><span class="ttl"
+            ><span class="lbl">Algos</span
+            ><span
+              id="axNames"
+              class="box"
+              title="One button per name in ax.js. A filled dot with a yellow ring: an order done, at its time and price (green a buy, red a sell). A ring: a mark of its rule, bigger for a bigger share. Click: on and picked (the others fade, its words show underneath); click the picked one: off. Faint: nothing in the days shown"
+            ></span
+            ><span id="axNote"></span></span
+        ></span>
         <span class="grp" title="Main chart"
           ><span class="ttl"
             ><span class="lbl">Main chart</span
@@ -886,13 +906,6 @@
                   >
                     FL
                   </button>
-                  <button
-                    id="axTog"
-                    title="AX: the marks of ax.js on the main chart, by name: a ring at each mark's time and price (green a buy, red a sell, bigger for a bigger share), a filled dot with a yellow ring where an order was done. The names beside it turn each one on or off"
-                  >
-                    AX
-                  </button>
-                  <span id="axNames"></span>
                   <button
                     id="bsTog"
                     class=""
@@ -4474,32 +4487,38 @@
         s.src = "fills.js?t=" + Date.now();
         document.head.appendChild(s);
       }
-      /* AX: ax.js next to the page (no file: nothing):
-         window.AX = { name: { sim: [[time, 1 buy / -1 sell, price, share]], used: [[time, side, price, qty]] } } */
-      let showAX = true,
-        ax = {},
-        axOff = new Set();
+      /* Algos: ax.js next to the page (no file: nothing):
+         window.AX = { name: { sim: [[time, 1 buy / -1 sell, price, share]], used: [[time, side, price, qty]], note: words } } */
+      let ax = {},
+        axOff = new Set(),
+        axSel = null;
       function axChips() {
-        const el = $("axNames");
+        const el = $("axNames"),
+          a = ax[axSel];
         el.innerHTML = "";
-        if (showAX)
-          Object.keys(ax).forEach((n) => {
-            const b = document.createElement("button");
-            b.textContent = n;
-            b.className = axOff.has(n) ? "" : "a";
-            b.onclick = () => {
-              axOff.has(n) ? axOff.delete(n) : axOff.add(n);
-              axChips();
-              schedule();
-            };
-            el.appendChild(b);
-          });
-      }
-      function setShowAX(v) {
-        showAX = !!v;
-        $("axTog").className = showAX ? "a" : "";
-        axChips();
-        schedule();
+        Object.entries(ax).forEach(([n, v]) => {
+          const b = document.createElement("button"),
+            has = (v.sim || []).length + (v.used || []).length;
+          b.textContent = n;
+          b.className = axOff.has(n) ? "" : "a";
+          b.style.opacity = has ? 1 : 0.45;
+          if (n === axSel) b.style.outline = "2px solid #f5b800";
+          b.onclick = () => {
+            if (axOff.has(n)) axOff.delete(n), (axSel = n);
+            else if (axSel === n) axOff.add(n), (axSel = null);
+            else axSel = n;
+            axChips();
+            schedule();
+          };
+          el.appendChild(b);
+        });
+        $("axNote").textContent = a
+          ? axSel + ": " + (a.note || "") + " " +
+            ((a.used || []).length
+              ? a.used.length + " orders done in the days shown (dot, yellow ring)"
+              : "No order done in the days shown") +
+            ((a.sim || []).length ? "; " + a.sim.length + " marks of its rule (rings)." : ".")
+          : "";
       }
       function loadAX() {
         const s = document.createElement("script");
@@ -9589,8 +9608,8 @@
             g.restore();
             g.lineWidth = 1;
           }
-          /* AX: a ring per mark, a filled dot with a yellow ring per done order */
-          if (showAX && cfg.main && !side && geo.length) {
+          /* Algos: a ring per mark, a filled dot with a yellow ring per done order; the picked name full, the others faint */
+          if (cfg.main && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
               at = (t) => {
                 const o = t < geo[0].c.t || t >= geo[geo.length - 1].c.t + iv ? null : geoAt(t);
@@ -9603,6 +9622,7 @@
             g.setLineDash([]);
             Object.entries(ax).forEach(([n, a]) => {
               if (axOff.has(n)) return;
+              g.globalAlpha = axSel && axSel !== n ? 0.25 : 1;
               g.lineWidth = 1.25;
               const mq = Math.max(1e-9, ...(a.sim || []).map((m) => m[3]));
               (a.sim || []).forEach(([t, sd, p, q]) => {
@@ -9627,6 +9647,7 @@
                 g.stroke();
               });
             });
+            g.globalAlpha = 1;
             g.restore();
             g.lineWidth = 1;
           }
@@ -12593,7 +12614,6 @@
           showGW,
           showZG,
           showFL,
-          showAX,
           axOff: [...axOff],
           showZB,
           showVW,
@@ -12773,10 +12793,8 @@
           setShowGW(st.showGW);
         if (st.dv >= 100 && typeof st.showFL === "boolean")
           setShowFL(st.showFL);
-        /* AX: on by default since version 109 */
-        if (st.dv >= 109 && Array.isArray(st.axOff)) axOff = new Set(st.axOff);
-        if (st.dv >= 109 && typeof st.showAX === "boolean")
-          setShowAX(st.showAX);
+        /* Algos: all on by default since version 109 */
+        if (st.dv >= 109 && Array.isArray(st.axOff)) axOff = new Set(st.axOff), axChips();
         if (st.dv >= 100 && typeof st.showZB === "boolean")
           setShowZB(st.showZB);
         if (st.dv >= 100 && typeof st.showBP === "boolean")
@@ -13151,8 +13169,6 @@
       $("gwTog").onclick = () => setShowGW(!showGW);
       $("zgTog").onclick = () => setShowZG(!showZG);
       $("flTog").onclick = () => setShowFL(!showFL);
-      $("axTog").onclick = () => setShowAX(!showAX);
-      setShowAX(showAX);
       $("zbTog").onclick = () => setShowZB(!showZB);
       $("vwTog").onclick = () => setShowVW(!showVW);
       $("v2Tog").onclick = () => setShowV2(!showV2);
