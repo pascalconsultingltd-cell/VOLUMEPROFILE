@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- How far the close, the day's VWAP (VW) and the rolling VWAPs of 12 h / 24 h / 7 days (R12, R24, R7D) sit from the rolling 30-day VWAP (R1M),
+     in % of R1M: one bell per line, a count at each closed 5m bar of BTCUSDT since 2018, and a mark for now.
+     Dark bars: the middle 90% of the time; pale bars: the 5% on each side. Data: vwb.js (vwb.py); now: Binance's 5m candles, read again every 5 minutes. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distance to the 30-day VWAP</title>
+<style>
+  html, body { margin: 0; background: #fff; color: #263238; font: 12px ui-monospace, Menlo, monospace; }
+  #bar { padding: 8px 10px 2px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #bar select { font: inherit; border: 1px solid #ccc; background: #fff; border-radius: 4px; padding: 2px 6px; cursor: pointer; }
+  #info { color: #546e7a; flex-basis: 100%; }
+  svg { display: block; width: 100%; }
+  svg text { font: 11px ui-monospace, Menlo, monospace; fill: #263238; }
+  svg text.mu { fill: #607d8b; }
+  svg text.now { fill: #0d47a1; font-weight: bold; }
+  #tip { position: fixed; pointer-events: none; background: #263238; color: #fff; padding: 4px 8px; border-radius: 4px; display: none; white-space: nowrap; z-index: 2; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>Distance to the 30-day VWAP (R1M)</b>
+  <select id="per" title="all the years, or one period"></select>
+  <span>bucket</span><select id="bk" title="width of a bar, in % of R1M"></select>
+  <span>range</span><select id="rg" title="auto: 99% of the time of the widest bell; else that many % on each side"></select>
+  <span id="info"></span>
+</div>
+<svg id="s"></svg>
+<div id="tip"></div>
+<script src="vwb.js?v=1"></script>
+<script>
+const SER = [["close", "Close", "#263238"], ["vw", "VW, the day's VWAP", "#ef6c00"], ["r12", "R12, last 12 h", "#ffcc80"], ["r24", "R24, last 24 h", "#ffa726"], ["r7d", "R7D, last 7 days", "#bf360c"]];
+const $ = (i) => document.getElementById(i), NB = Math.round(-2 * VWB.lo / VWB.bin), YS = Object.keys(VWB.h.close).map(Number).sort();
+const pct = (x, d = 1) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d) + "%";
+let NOW = null, nowAt = 0, rows = [];
+/* the controls */
+[["all", "all, " + YS[0] + " to " + VWB.to], ["new", "2024 to " + VWB.to]].concat(YS.slice().reverse().map((y) => [y, y])).forEach(([v, t]) => $("per").add(new Option(t, v)));
+[0.1, 0.2, 0.5, 1, 2].forEach((b) => $("bk").add(new Option(b + "%", b)));
+[["auto", "auto"], [5, "\u00b15%"], [10, "\u00b110%"], [20, "\u00b120%"], [40, "\u00b140%"], [80, "all"]].forEach(([v, t]) => $("rg").add(new Option(t, v)));
+$("bk").value = 0.5;
+["per", "bk", "rg"].forEach((i) => ($(i).onchange = draw));
+addEventListener("resize", draw);
+/* one line's counts over the period, per 0.1% */
+function counts(k) {
+  const p = $("per").value, a = new Float64Array(NB);
+  YS.filter((y) => p === "all" || (p === "new" ? y >= 2024 : y === +p)).forEach((y) => {
+    const r = VWB.h[k][y];
+    if (r) r[1].forEach((n, i) => (a[r[0] + i] += n));
+  });
+  return a;
+}
+/* x at which that share of the time is under */
+function quant(a, tot, q) {
+  let s = 0;
+  for (let i = 0; i < NB; i++) { if (s + a[i] >= q * tot) return VWB.lo + (i + (q * tot - s) / a[i]) * VWB.bin; s += a[i]; }
+  return -VWB.lo;
+}
+/* share of the time under x */
+function under(a, tot, x) {
+  const f = (x - VWB.lo) / VWB.bin, n = Math.max(0, Math.min(NB, Math.floor(f)));
+  let s = 0;
+  for (let i = 0; i < n; i++) s += a[i];
+  return (s + (n < NB ? a[n] * (f - n) : 0)) / tot;
+}
+function draw() {
+  const W = $("s").clientWidth || innerWidth, L = 10, R = 10, top = 6, ax = 26, n = SER.length,
+    rh = Math.max(W < 700 ? 124 : 96, Math.floor((innerHeight - $("bar").offsetHeight - top - ax - 8) / n)), H = top + n * rh + ax,
+    bk = +$("bk").value, f = Math.round(bk / VWB.bin);
+  const D = SER.map(([k]) => { const a = counts(k), tot = a.reduce((s, v) => s + v, 0); return { a, tot, q: [0.005, 0.05, 0.5, 0.95, 0.995].map((q) => quant(a, tot, q)) }; });
+  let lo, hi;
+  if ($("rg").value === "auto") { lo = Math.floor(Math.min(...D.map((d) => d.q[0])) / bk) * bk; hi = Math.ceil(Math.max(...D.map((d) => d.q[4])) / bk) * bk; }
+  else { hi = +$("rg").value; lo = -hi; }
+  const X = (v) => L + (v - lo) / (hi - lo) * (W - L - R), step = [0.5, 1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= (W < 600 ? 7 : 14)) || 40;
+  let o = "";
+  /* the grid, the same prices under every bell */
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+    const z = Math.abs(v) < 1e-9;
+    o += `<line x1="${X(v)}" x2="${X(v)}" y1="${top}" y2="${H - ax}" stroke="${z ? "#263238" : "#eceff1"}" stroke-width="1"/>`;
+    o += `<text class="${z ? "" : "mu"}" x="${X(v)}" y="${H - ax + 14}" text-anchor="middle">${z ? "R1M" : pct(v, step < 1 ? 1 : 0)}</text>`;
+  }
+  rows = [];
+  SER.forEach(([k, name, col], r) => {
+    const d = D[r], y0 = top + r * rh, base = y0 + rh - 8, nar = W < 700, sh = nar ? 13 : 0, ph = rh - 44 - sh, B = [];
+    for (let v = lo; v < hi - 1e-9; v += bk) {
+      const i0 = Math.round((v - VWB.lo) / VWB.bin);
+      let s = 0;
+      for (let i = Math.max(0, i0); i < Math.min(NB, i0 + f); i++) s += d.a[i];
+      B.push([v, s / d.tot]);
+    }
+    const mx = Math.max(...B.map((b) => b[1])) || 1, bw = X(lo + bk) - X(lo), gap = bw > 4 ? 1 : 0;
+    B.forEach(([v, s]) => {
+      if (!(s > 0)) return;
+      const h = Math.max(1, s / mx * ph), mid = v + bk / 2 >= d.q[1] && v + bk / 2 <= d.q[3];
+      o += `<rect x="${X(v) + gap / 2}" y="${base - h}" width="${Math.max(0.5, bw - gap)}" height="${h}" fill="${mid ? "#78909c" : "#cfd8dc"}"/>`;
+    });
+    o += `<line x1="${L}" x2="${W - R}" y1="${base}" y2="${base}" stroke="#b0bec5"/>`;
+    o += `<rect x="${L}" y="${y0 + 6}" width="14" height="5" fill="${col}"/><text x="${L + 20}" y="${y0 + 12}" font-weight="bold">${name}</text>`;
+    /* narrow screen: the figures under the name */
+    o += `<text class="mu" x="${nar ? L : W - R}" y="${y0 + 12 + sh}" text-anchor="${nar ? "start" : "end"}">middle ${pct(d.q[2])}, 90% of the time ${pct(d.q[1])} to ${pct(d.q[3])}</text>`;
+    /* now: a line, its distance and the share of the time under it */
+    if (NOW && Number.isFinite(NOW[k])) {
+      const v = NOW[k], u = under(d.a, d.tot, v), out = v < lo || v > hi, x = X(Math.max(lo, Math.min(hi, v))), left = x > W / 2;
+      o += `<line x1="${x}" x2="${x}" y1="${y0 + 20 + sh}" y2="${base}" stroke="#0d47a1" stroke-width="2"${out ? ' stroke-dasharray="4 3"' : ""}/>`;
+      o += `<path d="M${x - 5} ${y0 + 18 + sh}L${x + 5} ${y0 + 18 + sh}L${x} ${y0 + 26 + sh}Z" fill="#0d47a1"/>`;
+      o += `<text class="now" x="${x + (left ? -9 : 9)}" y="${y0 + 28 + sh}" text-anchor="${left ? "end" : "start"}">now ${pct(v, 2)}${out ? " (off the range)" : ""}, over ${Math.round(u * 100)}% of the time</text>`;
+    }
+    rows.push({ y0, y1: y0 + rh, B, d, name });
+  });
+  const s = $("s");
+  s.setAttribute("height", H); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = o;
+  s._g = { lo, hi, L, R, W, bk };
+  const t = D[0].tot;
+  $("info").textContent = `${Math.round(t).toLocaleString("en")} five-minute bars, BTCUSDT. Dark: the middle 90% of the time. ` +
+    (NOW ? `Now: last closed 5m bar ${new Date(nowAt).toISOString().slice(11, 16)} UTC, R1M ${NOW.rm.toFixed(0)}.` : "Now: loading\u2026");
+}
+/* hover: the bar under the pointer */
+$("s").onmousemove = (e) => {
+  const s = $("s"), g = s._g, b = s.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, r = rows.find((q) => y >= q.y0 && y < q.y1), tip = $("tip");
+  if (!g || !r) return (tip.style.display = "none");
+  const v = g.lo + (x - g.L) / (g.W - g.L - g.R) * (g.hi - g.lo), c = r.B.find((q) => v >= q[0] && v < q[0] + g.bk);
+  if (!c) return (tip.style.display = "none");
+  const u = under(r.d.a, r.d.tot, c[0]);
+  tip.textContent = `${r.name}: ${pct(c[0])} to ${pct(c[0] + g.bk)}, ${(c[1] * 100).toFixed(c[1] < 0.01 ? 2 : 1)}% of the time; ${(u * 100).toFixed(1)}% under, ${((1 - u - c[1]) * 100).toFixed(1)}% over`;
+  tip.style.display = "block";
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 6, e.clientX + 12) + "px";
+  tip.style.top = e.clientY + 14 + "px";
+};
+$("s").onmouseleave = () => ($("tip").style.display = "none");
+/* now: the last 30 days of closed 5m candles, 9 requests */
+async function loadNow() {
+  const end = Math.floor(Date.now() / 3e5) * 3e5, s = end - 9000 * 3e5;
+  for (const h of ["https://api.binance.com", "https://data-api.binance.vision"]) {
+    try {
+      const j = await Promise.all(Array.from({ length: 9 }, (_, i) => fetch(`${h}/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=1000&startTime=${s + i * 3e8}`).then((r) => r.json())));
+      if (!j.every(Array.isArray)) continue;
+      const K = j.flat().filter((r) => r[0] + 3e5 <= Date.now()).sort((a, b) => a[0] - b[0]), last = K[K.length - 1], day = Math.floor(last[0] / 864e5) * 864e5;
+      const vw = (from) => { let p = 0, v = 0; for (const r of K) if (r[0] >= from) { p += (+r[2] + +r[3] + +r[4]) / 3 * +r[5]; v += +r[5]; } return p / v; };
+      const T = last[0] + 3e5, rm = vw(T - 2592e6), d = (x) => (x - rm) / rm * 100;
+      NOW = { rm, close: d(+last[4]), vw: d(vw(day)), r12: d(vw(T - 432e5)), r24: d(vw(T - 864e5)), r7d: d(vw(T - 6048e5)) };
+      nowAt = T;
+      return draw();
+    } catch (e) {}
+  }
+}
+draw();
+loadNow();
+setInterval(loadNow, 3e5);
+</script>
+</body>
+</html>
