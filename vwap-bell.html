@@ -49,7 +49,7 @@
 <div id="tip"></div>
 <script src="vwb.js?v=2"></script>
 <script>
-const SER = [["close", "Close", "#263238"], ["vw", "VW day", "#ef6c00"], ["r12", "R12", "#ffcc80"], ["r24", "R24", "#ffa726"], ["r7d", "R7D", "#bf360c"]];
+const SER = [["r7d", "R7D", "#bf360c"], ["r24", "R24", "#ffa726"], ["r12", "R12", "#ffcc80"], ["vw", "VW day", "#ef6c00"], ["close", "Close", "#263238"]];
 const $ = (i) => document.getElementById(i), NB = Math.round(-2 * VWB.lo / VWB.bin), YS = [...new Set(VWB.h.close.flatMap((h) => Object.keys(h).map(Number)))].sort();
 const pct = (x, d = 1) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d) + "%", px = (x) => Math.round(x).toLocaleString("en");
 const KN = ["trend up", "trend down", "choppy", "range"], KC = ["#2e7d32", "#c62828", "#7b1fa2", "#90a4ae"], Q = VWB.s;
