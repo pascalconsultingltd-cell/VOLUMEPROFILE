@@ -4,7 +4,7 @@
      5m bar of BTCUSDT since 2017, and a mark for now.
      Kind: the bells from one kind of day only. A day's kind comes from the 30 days ending with it: the straightest third (|close - close 30 days
      before| / sum of the |daily moves|) = trend, up or down; the rest by the width of those 30 days (high - low, in % of the price): the wider
-     half choppy, the other range. Replay: the marks every 4 hours through the period and kind chosen; the pale blue bar beside a mark is where
+     half choppy, the other range. Replay: the marks every 4 hours through the period and kind chosen; the blue ticks beside a mark, paler with age, are where
      it went in the 7 days before.
      Dark bars: the middle 90% of the time; pale bars: the 5% on each side. Data: vwb.js (vwb.py); now: Binance's 5m candles, read again every 5 minutes. -->
 <html>
@@ -154,9 +154,9 @@ function draw() {
     /* now: a line at its price, its distance and the share of the time under it */
     if (M && Number.isFinite(M[k])) {
       const v = M[k], u = under(d.a, d.tot, v), out = v < lo || v > hi, cl = (z) => Y(Math.max(lo, Math.min(hi, z))), y = cl(v);
-      /* where it went in the 7 days before (42 steps of 4 h) */
-      const e = M.j === undefined ? Q.i.length : M.j + 1, tr = Q[k].slice(Math.max(0, e - 42), e).map((z) => z / 100).concat(v), y1 = cl(Math.max(...tr)), y2 = cl(Math.min(...tr));
-      o += `<rect x="${x0 + cw - 9}" y="${y1}" width="5" height="${Math.max(1, y2 - y1)}" fill="#90caf9"/>`;
+      /* where it was in the 7 days before (42 steps of 4 h): a tick each, paler with age, so an old one fades out and nothing jumps */
+      const e = M.j === undefined ? Q.i.length : M.j + 1, tr = Q[k].slice(Math.max(0, e - 42), e);
+      tr.forEach((z, i) => (o += `<rect x="${x0 + cw - 11}" y="${cl(z / 100) - 1}" width="7" height="2" fill="#1976d2" opacity="${(0.04 + 0.5 * ((i + 1) / tr.length) ** 2).toFixed(2)}"/>`));
       o += `<line x1="${x0}" x2="${x0 + cw - 4}" y1="${y}" y2="${y}" stroke="#0d47a1" stroke-width="2"${out ? ' stroke-dasharray="4 3"' : ""}/>`;
       o += `<path d="M${x0 + cw - 4} ${y}l7 -5v10Z" fill="#0d47a1"/>`;
       o += `<text class="now" x="${x0 + cw - 6}" y="${y - 6}" text-anchor="end">${nar ? "" : px(M.rm * (1 + v / 100)) + " "}${pct(v, 2)}</text>`;
@@ -168,7 +168,7 @@ function draw() {
   s.setAttribute("height", H); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = o;
   s._g = { lo, hi, top, bot, H, bk };
   const iso = M && new Date(M.t).toISOString();
-  $("info").textContent = `${Math.round(D[0].tot).toLocaleString("en")} five-minute bars, BTCUSDT. Dark: the middle 90% of the time (its two ends under each name). "over 52%": dearer than 52% of the time. Pale blue: the mark's last 7 days. ` +
+  $("info").textContent = `${Math.round(D[0].tot).toLocaleString("en")} five-minute bars, BTCUSDT. Dark: the middle 90% of the time (its two ends under each name). "over 52%": dearer than 52% of the time. Blue ticks: where the mark was in the last 7 days, paler with age. ` +
     (!M ? "Now: loading\u2026" : M.j === undefined ? `Prices: R1M now (${px(M.rm)}) x the distance. Now: last closed 5m bar ${iso.slice(11, 16)} UTC.`
       : `Replay ${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC, ${KN[M.kind]}: R1M ${px(M.rm)}, close ${px(M.rm * (1 + M.close / 100))}.`);
 }
