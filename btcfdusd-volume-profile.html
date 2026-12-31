@@ -741,7 +741,7 @@
               ><button
                 id="msTog"
                 class="a"
-                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down; the same dots are drawn on the main chart, on the candle closing that hour (a ring, or a full dot with its odds). An orange diamond over a candle of the main chart, marked lull, with a light orange box over the 4 hours after it: the storm is over with price still at its low, the first hour with the chance back under 10% after 20% or more in the 24 hours before, while the hourly close is within 0.5% of the lowest of the last 24 and the last daily close is not over the mean of the last 40; known at that hour's close, never changed after. A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
+                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down; the same dots are drawn on the main chart, on the candle closing that hour (a ring, or a full dot with its odds). An orange diamond over a candle of the main chart, marked lull, with an orange box from that close to the close 4 hours later (a dashed line at the lull's close until then): the storm is over with price still at its low, the first hour with the chance back under 10% after 20% or more in the 24 hours before, while the hourly close is within 0.5% of the lowest of the last 24 and the last daily close is not over the mean of the last 40; known at that hour's close, never changed after. A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
               >
                 MS
               </button
@@ -9140,8 +9140,8 @@
           }
           /* MS: the pane's dots on the main chart too: an hour whose move was rare for the model's state, on the close of the candle
              holding that hour's close; a ring under 1 chance in 100, a full dot with its odds under 1 in 1,000; green up, red down.
-             An orange diamond over the candle, "lull": the storm is over (msM's lull) with price still at its 24 h low; a light orange
-             box, the chart's full height, from that hour's close to 4 hours later (set at the lull, never changed) */
+             An orange diamond over the candle, "lull": the storm is over (msM's lull) with price still at its 24 h low; an orange box
+             from that hour's close to the close 4 hours later, drawn once those 4 hours are closed; until then a dashed line at the lull's close */
           if (showMS && cfg.main && !side && geo.length > 1) {
             msBuild();
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], HR = 36e5;
@@ -9152,12 +9152,16 @@
             g.font = "bold 11px ui-monospace,Menlo,monospace";
             g.textAlign = "center";
             g.textBaseline = "middle";
+            const cAt = (t) => { let lo = 0, hi = arr.length - 1, r = null; while (lo <= hi) { const k = (lo + hi) >> 1; if (arr[k].t <= t) (r = arr[k]), (lo = k + 1); else hi = k - 1; } return r && t - r.t < iv ? r : null; };
             const xAt = (t) => { const q = geoAt(t - 1000); return q ? q.x + q.w * Math.min(1, (t - q.c.t) / iv) : x0; };
             for (let T = Math.ceil((gA.c.t + 1) / HR) * HR - 4 * HR; T <= Math.min(gZ.c.t + iv, NOW()); T += HR) {
-              const m = msM.get(T), xa = m && m[3] ? xAt(T) : 0, xb = m && m[3] ? xAt(T + 4 * HR) : 0;
+              const m = msM.get(T), a = m && m[3] ? cAt(T - 1000) : null, end = T + 4 * HR;
+              if (!a) continue;
+              const z = end <= NOW() ? cAt(end - 1000) : null, xa = xAt(T), xb = xAt(Math.min(end, NOW())), ya = Y(a.c), yb = z ? Y(z.c) : ya;
               if (xb <= xa) continue;
-              g.fillStyle = "rgba(245,124,0,0.08)"; g.fillRect(xa, top, xb - xa, bot - top);
-              g.strokeStyle = "rgba(245,124,0,0.7)"; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(xa + 0.5, top + 0.5, xb - xa - 1, bot - top - 1); g.setLineDash([]);
+              g.strokeStyle = "rgba(245,124,0,0.9)"; g.lineWidth = 1.5;
+              if (z) { g.fillStyle = "rgba(245,124,0,0.14)"; g.fillRect(xa, Math.min(ya, yb), xb - xa, Math.abs(yb - ya)); g.strokeRect(xa, Math.min(ya, yb), xb - xa, Math.abs(yb - ya)); }
+              else { g.setLineDash([4, 3]); g.beginPath(); g.moveTo(xa, ya); g.lineTo(xb, ya); g.stroke(); g.setLineDash([]); }
             }
             for (let T = Math.ceil((gA.c.t + 1) / HR) * HR; T <= Math.min(gZ.c.t + iv, NOW()); T += HR) {
               const m = msM.get(T), o = m && (m[1] < 0.01 || m[3]) ? geoAt(T - 1000) : null;
