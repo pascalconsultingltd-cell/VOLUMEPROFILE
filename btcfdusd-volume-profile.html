@@ -741,7 +741,7 @@
               ><button
                 id="msTog"
                 class="a"
-                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down; the same dots are drawn on the main chart, on the candle closing that hour (a ring, or a full dot with its odds). An orange diamond over a candle of the main chart, marked lull, with an orange box over the 4 hours after it, from their high to their low, a small mark on its left side at their open and on its right side at their close (a dashed line at the open until the 4 hours are closed): the storm is over with price still at its low, the first hour with the chance back under 10% after 20% or more in the 24 hours before, while the hourly close is within 0.5% of the lowest of the last 24 and the last daily close is not over the mean of the last 40; known at that hour's close, never changed after. Two more orange diamonds, each known at its hour's close and never changed after. calm: the hourly close is the lowest of the last 24 while the size the model expects for the next 24 hours is under the 40% point of its last 365 days (set each 00:00 UTC from the hours before) and the close is under the close 20 days before; shown only where a full year of hours is loaded before it (about the last 7 weeks). jump: the chance is 20% or more and the last 2 hours rose 1% or more, the price not 5% over the one 7 days before, neither of the 2 hours an up hour with less than 1 chance in 20. Once marked, calm is not marked again for 48 hours and jump for 6 hours. A green diamond under a candle, marked vz, over the last 3 days: a 5m close under the last zigzag low that would have been bought, while the 12 h VWAP is 0.5% or more over yesterday's VWAP and yesterday's close is over its 40-day mean (the Algos name algvz). A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
+                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down; the same dots are drawn on the main chart, on the candle closing that hour (a ring, or a full dot with its odds). An orange diamond over a candle of the main chart, marked lull, with an orange box over the 4 hours after it, from their high to their low, a small mark on its left side at their open and on its right side at their close (a dashed line at the open until the 4 hours are closed): the storm is over with price still at its low, the first hour with the chance back under 10% after 20% or more in the 24 hours before, while the hourly close is within 0.5% of the lowest of the last 24 and the last daily close is not over the mean of the last 40; known at that hour's close, never changed after. Two more orange diamonds, each known at its hour's close and never changed after. calm: the hourly close is the lowest of the last 24 while the size the model expects for the next 24 hours is under the 40% point of its last 365 days (set each 00:00 UTC from the hours before) and the close is under the close 20 days before; shown only where a full year of hours is loaded before it (about the last 7 weeks). jump: the chance is 20% or more and the last 2 hours rose 1% or more, the price not 5% over the one 7 days before, neither of the 2 hours an up hour with less than 1 chance in 20. Once marked, calm is not marked again for 48 hours and jump for 6 hours. A green diamond under a candle, marked vz, over the last 3 days: a 5m close under the last zigzag low that would have been bought, while the 12 h VWAP is 0.5% or more over yesterday's VWAP and yesterday's close is over its 40-day mean (the Algos name algvz). A diamond marked qt, over the last 10 days: the hour where following the last 48 hours while the market is quiet (hourly volatility under its one-year median) would turn long (green, under the candle) or short (orange, over it); a turn to flat is not marked (the Algos name algqt). An orange diamond at 16:00 UTC, on the bells as known then, for the days whose bells this device has worked out (the last 3, all those shown with BZ on): turn, a turn day (its first bell not the colour of the day before's last) whose latest bell is green; gap, a same day whose latest bell sits clear over the bell before it (its bottom, 1 vol under, over the other's top, 1 vol over). A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
               >
                 MS
               </button
@@ -3829,6 +3829,29 @@
           msM.set(t, [100 * d, tp, Math.sign(c - c0), lull && !(msC.get(D0) > sum / 40), calm, jump]);
         }
         msN = n;
+      }
+      /* qt: where following the last 48 hours while the market is quiet (the Algos name algqt, as loadAXh works it out) would turn
+         long (1) or short (-1): msQT [[hour close, side]] over the last 240 hours, worked out once per new hour from m4K */
+      let msQT = [], msQTt = 0;
+      function qtBuild() {
+        const n = m4K.length, z = n ? m4K[n - 1][0] : 0;
+        if (z === msQTt) return;
+        msQTt = z;
+        msQT = [];
+        if (n < 10800) return;
+        const c = m4K.map((x) => x[1]), v = new Float64Array(n);
+        let e = 0, cur = 0, prev = null;
+        for (let i = 1; i < n; i++) {
+          e += (2 / 481) * (Math.log(c[i] / c[i - 1]) ** 2 - e);
+          v[i] = Math.sqrt(e);
+          if (i < 48) continue;
+          const mv = Math.log(c[i] / c[i - 48]), b = 0.1 * v[i] * Math.sqrt(24);
+          cur = mv > b ? 1 : mv < -b ? -1 : cur;
+          if (i < n - 241) continue;
+          const w = v.slice(i - 8760, i).sort(), want = v[i] < (w[4379] + w[4380]) / 2 ? cur : 0;
+          if (prev !== null && want && want !== prev) msQT.push([m4K[i][0], want]);
+          prev = want;
+        }
       }
       function setShowSJ(v) {
         showSJ = !!v;
@@ -9218,16 +9241,31 @@
                 g.fillStyle = col; g.fillText(tx, x, ty);
               }
             }
-            /* a rule that starts with a buy: the same diamond in green under the candle, from the Algos marks (ax, the last 3 days): vz's buys */
-            (ax.algvz || []).forEach(([t, sd]) => {
-              const o = sd > 0 && t >= gA.c.t && t < gZ.c.t + iv ? geoAt(t) : null;
+            /* the same diamond where a rule would have started: a buy green under the candle, a sale orange over it. vz's buys from the
+               Algos marks (ax, the last 3 days); qt's turns to long or short (msQT, the last 240 hours) */
+            const dm = (t, buy, wd) => {
+              const o = t - 1000 >= gA.c.t && t - 1000 < gZ.c.t + iv ? geoAt(t - 1000) : null;
               if (!o) return;
-              const x = o.x + o.w * Math.min(1, (t - o.c.t) / iv), yd = Math.min(bot - 24, Y(o.c.l) + 14);
+              const x = o.x + o.w * Math.min(1, (t - o.c.t) / iv), yd = buy ? Math.min(bot - 24, Y(o.c.l) + 14) : Math.max(top + 24, Y(o.c.h) - 14), yt = yd + (buy ? 15 : -15);
               g.beginPath(); g.moveTo(x, yd - 7); g.lineTo(x + 6, yd); g.lineTo(x, yd + 7); g.lineTo(x - 6, yd); g.closePath();
-              g.fillStyle = "#089981"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
-              g.lineWidth = 3; g.strokeText("vz", x, yd + 15);
-              g.fillStyle = "#00695c"; g.fillText("vz", x, yd + 15);
-            });
+              g.fillStyle = buy ? "#089981" : "#f57c00"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
+              g.lineWidth = 3; g.strokeText(wd, x, yt);
+              g.fillStyle = buy ? "#00695c" : "#e65100"; g.fillText(wd, x, yt);
+            };
+            (ax.algvz || []).forEach(([t, sd]) => sd > 0 && dm(t + 1000, true, "vz"));
+            qtBuild();
+            msQT.forEach(([t, sd]) => dm(t, sd > 0, "qt"));
+            /* 16:00 UTC, on the bells as known then (blDay's state 32, the day before's at its end): turn = a turn day (its first bell not
+               the colour of the day before's last) whose latest bell is green; gap = a same day whose latest bell's bottom (1 vol under)
+               is over the top (1 vol over) of the bell before it, each on its day's vol */
+            for (let d = dayOf(gA.c.t); d <= dayOf(gZ.c.t); d += 864e5) {
+              const y = blDay(d - 864e5)[48], c = blDay(d)[32], T = d + 16 * HR;
+              if (T > NOW() || !y || !y.length || !c || !c.length) continue;
+              const col = (a, b) => (a >= b ? 1 : -1), z = y.length > 1 ? y[y.length - 2] : (blDay(d - 2 * 864e5)[48] || []).slice(-1)[0];
+              if (z === undefined) continue;
+              const A = y.concat(c), n = A.length, turn = col(y[y.length - 1], z) !== col(c[0], y[y.length - 1]);
+              if (turn ? col(A[n - 1], A[n - 2]) > 0 : A[n - 1] - volOfDay(d) > A[n - 2] + volOfDay(c.length > 1 ? d : d - 864e5)) dm(T, false, turn ? "turn" : "gap");
+            }
             g.restore();
           }
           /* M40: the average a red line (the scale and Alt+R ignore it), each switch a big triangle by its candle (kept in view when the candle is above or below) */
