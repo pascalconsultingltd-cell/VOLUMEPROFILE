@@ -741,7 +741,7 @@
               ><button
                 id="msTog"
                 class="a"
-                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down; the same dots are drawn on the main chart, on the candle closing that hour (a ring, or a full dot with its odds). A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
+                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down; the same dots are drawn on the main chart, on the candle closing that hour (a ring, or a full dot with its odds). An orange diamond over a candle of the main chart, marked lull: the storm is over with price still at its low, the first hour with the chance back under 10% after 20% or more in the 24 hours before, while the hourly close is within 0.5% of the lowest of the last 24 and the last daily close is not over the mean of the last 40; known at that hour's close, never changed after. A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
               >
                 MS
               </button
@@ -3715,10 +3715,12 @@
          MSP.s x sqrt(M1 ... M6) x the hour's factor (MSP.f, by the UTC hour it starts in) x a bell-curve draw; each M is MSP.m or
          2 - MSP.m, redrawn each hour with chance 1 - (1 - MSP.g)^(MSP.b^(k - 5)), k = 0 the slowest; the 4 numbers and the factors
          measured on 2019 - 2023. The 64 states' chances are carried hour by hour. msM: hour close -> [chance (%) that the next
-         hour moves over 1%, the chance given before it to a move as big as the hour just closed, that move's sign];
-         nothing over the first 1000 hours. Built once, then only the new hours are added (msN done, from msT0, state msP) */
+         hour moves over 1%, the chance given before it to a move as big as the hour just closed, that move's sign, lull];
+         nothing over the first 1000 hours. Built once, then only the new hours are added (msN done, from msT0, state msP).
+         lull: the first hour with the chance back under 10% after 20% or more in the 24 hours before, its close within 0.5% of
+         the lowest of the last 24 hourly closes, and the last daily close not over the mean of the last 40 (msC: close ms -> close) */
       let showMS = true, msN = 0, msT0 = 0, msP = null;
-      const msM = new Map(),
+      const msM = new Map(), msC = new Map(),
         MSP = { K: 6, m: 1.5695, s: 0.7937, g: 0.9645, b: 6.2125,
           f: [1.1128, 1.0437, 0.9712, 0.8687, 0.8561, 0.7835, 0.8279, 0.8281, 1.0022, 0.8607, 1.1340, 0.8523, 1.1492, 1.0120, 1.2392, 1.0899, 1.1029, 0.9225, 0.9779, 0.9546, 1.0934, 1.0408, 0.9467, 1.1493] },
         /* erfc for x >= 0, relative error under 1.2e-7 */
@@ -3771,6 +3773,8 @@
           mix = (p) => { for (let k = 0; k < K; k++) { const a = gk[k], bit = 1 << k; for (let i = 0; i < S; i++) if (!(i & bit)) { const j = i | bit, u = p[i], w = p[j]; p[i] = (1 - a) * u + a * w; p[j] = (1 - a) * w + a * u; } } };
         if (m4K[0][0] !== msT0 || n < msN || !msP) {
           msM.clear();
+          msC.clear();
+          msC.set(m4K[0][0], m4K[0][1]);
           msP = new Float64Array(S).fill(1 / S);
           msN = 1;
           msT0 = m4K[0][0];
@@ -3778,6 +3782,7 @@
         const p = msP, q = new Float64Array(S);
         for (let i = msN; i < n; i++) {
           const [t, c] = m4K[i], [t0, c0] = m4K[i - 1];
+          msC.set(t, c);
           if (t - t0 !== 36e5) continue;
           const x = Math.abs(100 * Math.log(c / c0)) / f[Math.floor(t0 / 36e5) % 24];
           mix(p);
@@ -3791,7 +3796,12 @@
           const fh = f[Math.floor(t / 36e5) % 24];
           let d = 0;
           for (let j = 0; j < S; j++) d += q[j] * msErfc(1 / (fh * sv[j]));
-          msM.set(t, [100 * d, tp, Math.sign(c - c0)]);
+          let lull = 100 * d < 10, mx = 0, lo = c, sum = 0;
+          for (let k = 1; lull && k <= 24; k++) { const y = msM.get(t - k * 36e5), z = msC.get(t - (k - 1) * 36e5); if (!y || !z || (k === 1 && y[0] < 10)) lull = false; else mx = Math.max(mx, y[0]), lo = Math.min(lo, z); }
+          lull = lull && mx >= 20 && c <= 1.005 * lo;
+          const D0 = Math.floor((t - 3e5) / 864e5) * 864e5;
+          for (let k = 0; lull && k < 40; k++) { const z = msC.get(D0 - k * 864e5); if (!z) lull = false; else sum += z; }
+          msM.set(t, [100 * d, tp, Math.sign(c - c0), lull && !(msC.get(D0) > sum / 40)]);
         }
         msN = n;
       }
@@ -9129,7 +9139,8 @@
             g.restore();
           }
           /* MS: the pane's dots on the main chart too: an hour whose move was rare for the model's state, on the close of the candle
-             holding that hour's close; a ring under 1 chance in 100, a full dot with its odds under 1 in 1,000; green up, red down */
+             holding that hour's close; a ring under 1 chance in 100, a full dot with its odds under 1 in 1,000; green up, red down.
+             An orange diamond over the candle, "lull": the storm is over (msM's lull) with price still at its 24 h low */
           if (showMS && cfg.main && !side && geo.length > 1) {
             msBuild();
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], HR = 36e5;
@@ -9141,9 +9152,17 @@
             g.textAlign = "center";
             g.textBaseline = "middle";
             for (let T = Math.ceil((gA.c.t + 1) / HR) * HR; T <= Math.min(gZ.c.t + iv, NOW()); T += HR) {
-              const m = msM.get(T), o = m && m[1] < 0.01 ? geoAt(T - 1000) : null;
+              const m = msM.get(T), o = m && (m[1] < 0.01 || m[3]) ? geoAt(T - 1000) : null;
               if (!o) continue;
               const full = m[1] < 0.001, col = m[2] > 0 ? "#089981" : "#e53935", x = o.x + o.w * Math.min(1, (T - o.c.t) / iv), y = Y(o.c.c);
+              if (m[3]) {
+                const yd = Math.max(top + 24, Y(o.c.h) - 14);
+                g.beginPath(); g.moveTo(x, yd - 7); g.lineTo(x + 6, yd); g.lineTo(x, yd + 7); g.lineTo(x - 6, yd); g.closePath();
+                g.fillStyle = "#f57c00"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
+                g.lineWidth = 3; g.strokeText("lull", x, yd - 15);
+                g.fillStyle = "#e65100"; g.fillText("lull", x, yd - 15);
+              }
+              if (!(m[1] < 0.01)) continue;
               g.beginPath(); g.arc(x, y, full ? 6 : 5, 0, 2 * Math.PI);
               g.fillStyle = full ? col : "#fff"; g.fill();
               g.strokeStyle = full ? "#fff" : col; g.lineWidth = full ? 1.5 : 2.5; g.stroke();
