@@ -378,8 +378,8 @@
       #tabs {
         display: none !important;
       }
-      /* phone: no pane under the chart */
-      body.phone #subs {
+      /* phone: no pane under the chart, but MS */
+      body.phone .subp:not(#msPane) {
         display: none;
       }
       body.phone #rpTog {
@@ -522,6 +522,13 @@
         title="Replay: click, then a candle; arrows step, Esc ends"
       >
         Replay
+      </button>
+      <button
+        id="clTog"
+        class="a"
+        title="Clean: the main chart with only the grey bars and the time bells' boxes (NT), the zigzag (ZG) and the MS pane. On: every other toggle of the main chart that is on is switched off and remembered; off: they come back. The Algos names go off too. Orders and alerts are not touched"
+      >
+        Clean
       </button>
       <span class="clr"
         ><button
@@ -734,7 +741,7 @@
               ><button
                 id="msTog"
                 class="a"
-                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. A dot at an hour's close: the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down. A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
+                title="MS: the danger of the hour, as a pane under the chart. A model of the size of BTCUSDT hourly moves made of 6 switches, each high or low, the fastest redrawn about every hour, the slowest about every 4 months (the Markov-switching multifractal of Calvet and Fisher; its 4 numbers and the usual size of each UTC hour measured on 2019 to 2023). Blue: the chance, in %, that the hour the candle is in moves more than 1% from close to close, known at the hour's start, never changed after. Orange band: a dangerous hour, the chance is 20% or more (about 1 hour in 20 on 2024 to 2026; a move over 1% came in 24% of them, 4 times any hour); darker from 30% (1 hour in 75; 37% of them), and the dashed line is the 20%. A dot at an hour's close (a past hour rated after the fact): the move of that hour had less than 1 chance in 100 for the state the model was in (hollow), less than 1 in 1,000 (full, with its odds); green up, red down. A big move in a storm is no dot; a middling move in a calm can be one. It says how big, never which way. Empty over the first 1,000 hourly closes loaded"
               >
                 MS
               </button
@@ -1026,7 +1033,7 @@
         <div id="toPane" class="subp" title="TO: share of the open interest moved on taker buys, rolling 24h (%)"><canvas id="cto"></canvas></div>
         <div id="iPane" class="subp" title="I"><canvas id="ci"></canvas></div>
         <div id="jvPane" class="subp" title="JV: live vol (points). Grey = the day's vol; magenta = lifted at the jumps, near the bell box edge and away from V2; blue = from every 5m move and the hour"><canvas id="cjv"></canvas></div>
-        <div id="msPane" class="subp on" title="MS: chance (%) that this hour moves over 1%, known at its start; dots = an hour's move with under 1 chance in 100 (hollow) or 1 in 1,000 (full) for the model's state"><canvas id="cms"></canvas></div>
+        <div id="msPane" class="subp on" title="MS: chance (%) that this hour moves over 1%, known at its start; orange band = a dangerous hour (20% or more, darker from 30%); dots = an hour's move with under 1 chance in 100 (hollow) or 1 in 1,000 (full) for the model's state"><canvas id="cms"></canvas></div>
       </div>
     </main>
     <div id="toast"></div>
@@ -1488,7 +1495,7 @@
           more = (S, back = 0) => G.length && fMore(S, G[0].c.t - back),
           cR = $("c").getBoundingClientRect(),
           cL = cR.left,
-          pane = (id, val, bars, pct, lines = [], fx, mk) => {
+          pane = (id, val, bars, pct, lines = [], fx, mk, bg, hl) => {
             const cv = $(id),
               r = cv.getBoundingClientRect(),
               d = devicePixelRatio || 1;
@@ -1556,6 +1563,24 @@
               g.fillRect(o.x, 0,
                 (i + 1 < G.length ? G[i + 1].x : o.x + o.w) - o.x, H);
             });
+            /* bands behind the curve: bg(i) = a colour; dashed levels: hl = [[value, colour]] */
+            if (bg) pts.forEach((q) => {
+              const c = bg(q.i);
+              if (!c) return;
+              g.fillStyle = c;
+              g.fillRect(q.o.x, 0, (q.i + 1 < G.length ? G[q.i + 1].x : q.o.x + q.o.w) - q.o.x, H);
+            });
+            (hl || []).forEach(([p, c]) => {
+              if (!(p < hi && p > lo)) return;
+              g.strokeStyle = c;
+              g.lineWidth = 1;
+              g.setLineDash([4, 4]);
+              g.beginPath();
+              g.moveTo(v.x0, Y(p));
+              g.lineTo(v.px0, Y(p));
+              g.stroke();
+              g.setLineDash([]);
+            });
             g.fillStyle = "#6b7684";
             if (bars) {
               g.fillStyle = "#b4bdc8";
@@ -1618,7 +1643,7 @@
             g.restore();
             const L = pts[pts.length - 1];
             tag(Y(L.y), f(L.y), bars ? L.y >= 0 ? "#089981" : "#e53935"
-              : "#1565c0", "#fff");
+              : bg && bg(L.i) ? "#e65100" : "#1565c0", "#fff");
             if (h) {
               ls.forEach((l) => {
                 const q = l.p.find((q) => q.i === hover);
@@ -1665,7 +1690,9 @@
               const [a, b] = span(i), T = Math.floor(Math.min(b, lim) / HR) * HR, x = T > a ? msM.get(T) : null;
               return x && x[1] < 0.01 ? [x[1] < 0.001, x[1] < 0.001 ? "1 in " + (x[1] < 1e-5 ? "100k+" : Math.round(1 / x[1]).toLocaleString("en")) : "", x[2] > 0 ? "#089981" : "#e53935"] : null;
             };
-          pane("cms", ms, false, false, [], (p) => p.toFixed(p < 10 ? 1 : 0) + "%", mk);
+          /* a dangerous hour: 20% or more, darker from 30% */
+          const warn = (i) => { const y = ms(i); return y == null || y < 20 ? null : y < 30 ? "rgba(245,124,0,.2)" : "rgba(245,124,0,.45)"; };
+          pane("cms", ms, false, false, [], (p) => p.toFixed(p < 10 ? 1 : 0) + "%", mk, warn, [[20, "#e65100"]]);
         }
       }
       /*
@@ -3696,6 +3723,37 @@
           f: [1.1128, 1.0437, 0.9712, 0.8687, 0.8561, 0.7835, 0.8279, 0.8281, 1.0022, 0.8607, 1.1340, 0.8523, 1.1492, 1.0120, 1.2392, 1.0899, 1.1029, 0.9225, 0.9779, 0.9546, 1.0934, 1.0408, 0.9467, 1.1493] },
         /* erfc for x >= 0, relative error under 1.2e-7 */
         msErfc = (x) => { const t = 1 / (1 + 0.5 * x); return t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); };
+      /* Clean: only NT's bars and bell boxes, the zigzag (ZG) and the MS pane. On: CLO's toggles that are on are clicked off and
+         remembered in clPrev (with the SZ / A depths and the Algos names that were off); off: they are clicked back on.
+         clNew: j.js's name is still to be switched off when it loads */
+      let showCL = false, clPrev = null, clInit = false, clNew = false;
+      const CLO = ["bxTog", "b2Tog", "ibTog", "gzTog", "zkTog", "gwTog", "zbTog", "zfTog", "vwTog", "v2Tog", "r12Tog", "r24Tog", "r7Tog", "rmTog", "czTog", "vxTog",
+        "jpTog", "sjTog", "jvTog", "drTog", "dbTog", "m4Tog", "dialTog", "qmTog", "frTog", "orTog", "gpTog", "dtTog", "bpTog", "phTog", "pcTog", "bzTog", "rkTog", "rjTog",
+        "rtTog", "rlTog", "swTog", "flTog", "oiTog", "tdTog", "toTog", "tzTog", "iTog", "ioTog", "ipTog", "tTog", "lvTog", "gbTog"];
+      function setClean(v) {
+        v = !!v;
+        const on = (id) => $(id) && $(id).className === "a";
+        if (v && !showCL) {
+          clPrev = { ids: CLO.filter(on), sz: szDepth, ssc: sscDepth, ax: [...axOff] };
+          clPrev.ids.forEach((id) => $(id).click());
+          Object.keys(AXN).concat(axJ ? [axJ.n] : []).forEach((n) => axOff.add(n));
+          axSel = null;
+          clNew = !axJ;
+          axChips();
+          setSzDepth(0);
+          setSscDepth(0);
+          ["ntTog", "zgTog", "msTog"].forEach((id) => on(id) || $(id).click());
+        } else if (!v && showCL && clPrev) {
+          (clPrev.ids || []).forEach((id) => on(id) || !$(id) || $(id).click());
+          setSzDepth(clPrev.sz || 0);
+          setSscDepth(clPrev.ssc || 0);
+          if (clPrev.ax) axOff = new Set(clPrev.ax), axChips(), loadAXh();
+          clPrev = null;
+        }
+        showCL = v;
+        $("clTog").className = showCL ? "a" : "";
+        schedule();
+      }
       function setShowMS(v) {
         showMS = !!v;
         $("msTog").className = showMS ? "a" : "";
@@ -4795,6 +4853,7 @@
         s.onload = s.onerror = () => {
           s.remove();
           axJ = window.J && window.J.n ? window.J : null;
+          if (axJ && clNew && showCL) axOff.add(axJ.n), (clNew = false);
           axVal();
           axChips();
           schedule();
@@ -12892,7 +12951,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 114;
+      const DEFAULTS_VER = 115;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -12948,6 +13007,8 @@
           showSJ,
           showJV,
           showMS,
+          showCL,
+          clPrev,
           showDR,
           showOR,
           showGP,
@@ -13148,6 +13209,13 @@
           setShowJV(st.showJV);
         if (st.dv >= 114 && typeof st.showMS === "boolean")
           setShowMS(st.showMS);
+        /* Clean as saved; a page saved before it gets it on (applied once the buttons work) */
+        if (st.dv >= 115 && typeof st.showCL === "boolean") {
+          showCL = st.showCL;
+          clPrev = st.clPrev || null;
+          clInit = true;
+          $("clTog").className = showCL ? "a" : "";
+        }
         if (st.dv >= 106 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
         if (st.dv >= 100 && typeof st.showGP === "boolean")
@@ -13505,6 +13573,7 @@
       $("sjTog").onclick = () => (setShowSJ(!showSJ), sjTick());
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("msTog").onclick = () => (setShowMS(!showMS), m4Tick());
+      $("clTog").onclick = () => setClean(!showCL);
       $("drTog").onclick = () => setShowDR(!showDR);
       $("m4Tog").onclick = () => (setShowM4(!showM4), m4Tick());
       $("dialTog").onclick = () => (setShowDial(!showDial), m4Tick());
@@ -13522,6 +13591,7 @@
       $("sscTog").oncontextmenu = (e) => (e.preventDefault(), setSscDepth((sscDepth + 5) % 6));
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
       $("szTog").oncontextmenu = (e) => (e.preventDefault(), setSzDepth((szDepth + 5) % 6));
+      if (!clInit) setClean(true);
       /* replay at RT: the data cut there (USDT seconds and FDUSD
          trades before it, the 15m candle at RT rebuilt from its
          trades) and the caches, swapped in while the main chart
