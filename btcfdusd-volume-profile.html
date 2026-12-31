@@ -592,13 +592,13 @@
               </button
               ><button
                 id="bxTog"
-                title="Bell boxes: the VP's numbered bells on the chart, one box per visit: each run of 30-min periods that traded in its value area; its price - 1.96 sigma to + 1.96 sigma, with a thick line at its POC (its price) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells dashed"
+                title="Bell boxes: the VP's numbered bells on the chart, one box per visit: each run of 30-min periods that traded in its value area; its price - 1.96 sigma to + 1.96 sigma, with the VWAP counted from its start (thin orange, BTCUSDT's volume, drawn once the bell is known) and two dotted lines at its value area (70% of its volume, its price +- 1.036 sigma); D Bells dashed"
               >
                 BX
               </button
               ><button
                 id="b2Tog"
-                title="B2, time bells (in place of BX's boxes): the day cut in time, one bell after the other. A bell lasts while each half hour's mean price (by volume) stays in its box (its mean so far +- 1.96 sigma); 3 half hours in a row out on the same side = a new bell from the first of them, so known 90 min after its start. Green: above the bell before it, black: under. Thick line = its mean, dotted = its value area (+- 1.036 sigma); dashed = still open. A closed bell never changes. Off: BX's own boxes"
+                title="B2, time bells (in place of BX's boxes): the day cut in time, one bell after the other. A bell lasts while each half hour's mean price (by volume) stays in its box (its mean so far +- 1.96 sigma); 3 half hours in a row out on the same side = a new bell from the first of them, so known 90 min after its start. Green: above the bell before it, black: under. Thin orange = the VWAP counted from its start (BTCUSDT's volume, drawn once the bell is known), dotted = its value area (+- 1.036 sigma); dashed = still open. A closed bell never changes. Off: BX's own boxes"
               >
                 B2
               </button
@@ -612,7 +612,7 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed; the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with the VWAP counted from its start (thin orange, BTCUSDT's volume, drawn once the bell is known); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
@@ -8698,9 +8698,9 @@
           /* BX (main chart): each day's numbered bells of the VP (P's
              and D's by age) as boxes, one per visit: each run of 30-min
              periods that traded in its value area (today: to now); its
-             price - 1.96 sigma to + 1.96 sigma, with its POC (its
-             price) and value area (+- 1.036 sigma) lines,
-             in its number's colour (no number, user 31 Dec 2026), a D's POC dashed. A past day's are
+             price - 1.96 sigma to + 1.96 sigma, with its value area
+             (+- 1.036 sigma) lines and the VWAP from its start,
+             in its number's colour (no number, user 31 Dec 2026), a D's dashed. A past day's are
              fixed, today's follow the VP.
              B2 on: the time bells instead (timeBells), one box each;
              the open one dashed, to its last half hour decided */
@@ -8719,12 +8719,28 @@
             g.font = "bold 11px ui-monospace,Menlo,monospace";
             g.textAlign = "left";
             g.textBaseline = "top";
-            const box = (i, ta, tb, px, mv, sd, sg) => {
+            /* the VWAP from the bell's start to its end (to now), BTCUSDT's in FDUSD as VW's: thin orange, a point at each closed
+               5m candle, never changed after (in place of the middle line, user 31 Dec 2026). Counted from the bell's start a,
+               drawn only from kn, when the bell was known (90 min after its start; CU: its own time; the day's first: its start) */
+            const bVw = (a, b, kn) => {
+              let k = 0, h = k5.length, pv = 0, vv = 0, on = false;
+              while (k < h) { const m = (k + h) >> 1; if (k5[m].t < a) k = m + 1; else h = m; }
+              g.setLineDash([]); g.strokeStyle = "#ef6c00"; g.lineWidth = 1; g.beginPath();
+              for (const z = Math.min(b, NOW()); k < k5.length && k5[k].t + 3e5 <= z; k++) {
+                const c = k5[k], u = uk5.get(c.t), q = uv5.get(c.t);
+                if (!u || !(q > 0)) { if (q === undefined) loadUv5(); continue; }
+                pv += (u[1] + u[2] + u[3]) / 3 * (c.c / u[3]) * q;
+                vv += q;
+                if (c.t + 3e5 < kn) continue;
+                g[on ? "lineTo" : "moveTo"](xO(c.t + 3e5), Y(pv / vv));
+                on = true;
+              }
+              g.stroke();
+            };
+            const box = (i, ta, tb, px, mv, sd, sg, kn) => {
                 const xa = xAt(ta),
                   xb = xAt(Math.min(tb, NOW())),
-                  /* a bell is a normal curve: its POC is its price,
-                     its value area (70% of its volume) +- 1.036 sigma */
-                  yP = Math.round(Y(px)) + 0.5,
+                  /* a bell is a normal curve: its value area (70% of its volume) is its price +- 1.036 sigma */
                   y2 = Y(px + 1.96 * sg), y3 = Y(px - 1.96 * sg),
                   yT = Math.round(Y(px + 1.036 * sg)) + 0.5,
                   yB = Math.round(Y(px - 1.036 * sg)) + 0.5;
@@ -8735,12 +8751,6 @@
                 g.setLineDash(sd < 0 ? [5, 4] : []);
                 g.lineWidth = 1;
                 g.strokeRect(xa, y2, xb - xa, y3 - y2);
-                g.lineWidth = 2;
-                g.beginPath();
-                g.moveTo(xa, yP);
-                g.lineTo(xb, yP);
-                g.stroke();
-                g.lineWidth = 1;
                 g.setLineDash([2, 3]);
                 g.beginPath();
                 g.moveTo(xa, yT);
@@ -8748,6 +8758,7 @@
                 g.moveTo(xa, yB);
                 g.lineTo(xb, yB);
                 g.stroke();
+                bVw(ta, tb, kn);
               };
             /* NT: the same bells as boxes only (their curve removed, user 23 Dec 2026; their numbers too, 31 Dec 2026) */
             /* xO: a time out of the view too, a slot per candle, so a
@@ -8758,20 +8769,14 @@
                 : xAt(t);
             /* none past the last candle shown (dragged back) */
             if (neat) g.beginPath(), g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top), g.clip();
-            const nice1 = (i, a, b, p, m, open, sg) => {
+            const nice1 = (i, a, b, p, m, open, sg, kn) => {
               const xa = xO(a), xb = xO(Math.min(b, NOW())), q = 1.96 * sg,
-                y2 = Y(p + q), y3 = Y(p - q), yP = Math.round(Y(p)) + 0.5,
+                y2 = Y(p + q), y3 = Y(p - q),
                 col = m > 0 ? "#0a7f2e" : m < 0 ? "#000" : "#6b7684";
               if (xb <= Math.max(xa, x0) || a > gZ.c.t) return;
               g.strokeStyle = g.fillStyle = col;
               g.lineWidth = 1;
-              g.setLineDash([4, 2]);
-              g.beginPath();
-              g.moveTo(xa, yP);
-              g.lineTo(xb, yP);
-              if (open) g.moveTo(xb, y2), g.lineTo(xb, y3);
-              g.stroke();
-              g.lineWidth = 1;
+              if (open) g.setLineDash([4, 2]), g.beginPath(), g.moveTo(xb, y2), g.lineTo(xb, y3), g.stroke();
               g.setLineDash([]);
               g.beginPath();
               g.moveTo(xb, y2);
@@ -8780,20 +8785,21 @@
               g.lineTo(xb, y3);
               if (!open) g.closePath();
               g.stroke();
+              bVw(a, b, kn);
             };
             if (neat || showB2)
               for (let d = dayOf(geo[0].c.t); d <= geo[geo.length - 1].c.t; d += DAY) {
                 const e = timeBells(d);
-                if (e) e.z.forEach(([a, b, p, m], i) => {
-                  const op = i === e.z.length - 1 && d + DAY > NOW(),
+                if (e) e.z.forEach(([a, b, p, m, kc], i) => {
+                  const op = i === e.z.length - 1 && d + DAY > NOW(), kn = kc || (i ? a + 54e5 : a),
                     sg = volOfDay(d) / 1.2816;
-                  if (neat) nice1(i, a, b, p, m, op, sg);
-                  else box(i, a, b, p, m, op ? -1 : 1, sg);
+                  if (neat) nice1(i, a, b, p, m, op, sg, kn);
+                  else box(i, a, b, p, m, op ? -1 : 1, sg, kn);
                 });
               }
             else vpBx.forEach((bs, dS) => bs.forEach(([, px, mv, sd, sg, ru], i) =>
               ru.forEach(([i0, i1]) => box(i, dS + i0 * TPO_MS,
-                dS + (i1 + 1) * TPO_MS, px, mv, sd, sg))));
+                dS + (i1 + 1) * TPO_MS, px, mv, sd, sg, dS + i0 * TPO_MS + 54e5))));
             g.setLineDash([]);
             g.restore();
           }
