@@ -612,7 +612,7 @@
               ><button
                 id="ntTog"
                 class="a"
-                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it (in brackets: the zigzag nodes inside its time, counted once confirmed before its end) and a triangle in its colour (up on green) at the close that found it, with a dotted vertical line there (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
+                title="NT, neat view of the main chart (Std): plain grey bars and the time bells (B2's) as boxes only, each with its mean dashed, its number over it (in brackets: the zigzag nodes inside its time, counted once confirmed before its end) and a dotted vertical line in its colour at the close that found it (90 min after its start; CU: its own time); the open bell's right side dashed. No session colours or vol step lines; the ZFB zigzag stays; your drawings, orders and the other toggles' marks stay"
               >
                 NT
               </button
@@ -9633,19 +9633,12 @@
           }
           /* NT: where each bell was known */
           if (neat) ntTri.forEach(([x, y, col, s]) => {
-            /* a thin dotted line, top to bottom, at the time the bell was found */
+            /* a dotted line, top to bottom, at the time the bell was found */
             if (x >= x0 && x <= px0) {
-              g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1; g.setLineDash([2, 3]);
+              g.strokeStyle = col; g.globalAlpha = 0.9; g.lineWidth = 1.5; g.setLineDash([3, 3]);
               g.beginPath(); g.moveTo(Math.round(x) + 0.5, top); g.lineTo(Math.round(x) + 0.5, bot - 15); g.stroke();
               g.setLineDash([]); g.globalAlpha = 1;
             }
-            if (x > px0 - 6 || y < top + 8 || y > bot - 8) return;
-            g.fillStyle = col;
-            g.beginPath();
-            g.moveTo(x - 6, y - 5 * s);
-            g.lineTo(x + 6, y - 5 * s);
-            g.lineTo(x, y + 6 * s);
-            g.fill();
           });
           /*
            * circles: green bullish, black bearish; main chart
