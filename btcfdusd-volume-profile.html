@@ -760,6 +760,13 @@
                 GC
               </button
               ><button
+                id="rvTog"
+                class="a"
+                title="RV: does a big 15 min candle come back? A small triangle marks each closed 15 min candle that moved 2 times the usual or more (usual = root mean square of the 100 candles before it), pointing the way back. At the close of the next 15 min candle: a tick if it closed back the other way, a cross if it went on. Marks are set at a close and never changed after. The button shows how many of the last 20 came back. Measured on BTCUSDT, 2023 to 2026: 54% came back after a big rise, 57% after a big drop, but the ones that went on moved further, so on average about nothing was left. Hidden on candles over 15 min. To read the market, not a signal"
+              >
+                RV
+              </button
+              ><button
                 id="drTog"
                 title="DR: the 09:30 - 10:30 New York range on BTCUSDT 5m candles (as the stats; put in FDUSD by the ratio at 10:30), Monday to Friday, drawn once the hour is over, to 16:00. Grey box: the DR (wicks), dashed lines: the IDR (the hour's lowest and highest 5m close; its height = 1 SD). Triangle: the confirmation, the first 5m close beyond the DR. From there, what BTC did from 2024 to 2026 on the same weekday in the TRUE sessions (the other side held; about 120 each): blue box = the deepest pullback, green box = the farthest extension, purple box = the farthest extension after the deepest pullback (from that candle to 16:00), blue ladder = the usual give-back under the extreme since the confirmation (25 - 75%, median dashed; it steps with each new extreme, to the time 75% of give-backs were done), each from the 25% to the 75% point in price and in time, the ring at the two medians. Red line: the other side of the DR, with how often it held to 16:00. After 16:00 the filled dots are the real ones of that day"
               >
@@ -3743,13 +3750,13 @@
          before the last 00:00 UTC (msQ2: that 00:00 -> [1/3 point, 2/3 point]); only the first such hour of a UTC day is kept
          (msLS, msLL: the day of the last one kept), so a mark does not depend on where the loaded history starts.
          clock: no flag kept, each 00:00 and 12:00 UTC close with msE known is one */
-      let showMS = true, showGA = true, showGC = true, msN = 0, msT0 = 0, msP = null, msLC = 0, msLJ = 0, msLS = 0, msLL = 0;
+      let showMS = true, showGA = true, showGC = true, showRV = true, rvM = [], rvK = "", msN = 0, msT0 = 0, msP = null, msLC = 0, msLJ = 0, msLS = 0, msLL = 0;
       const msM = new Map(), msV = new Map(), msW = new Map(), /* msW: hour close -> the size (%) expected an hour, the hour-of-day factor left at its mean (GC); msV: hour close -> the variance (%^2) expected for the next hour (GA) */ msC = new Map(), msE = new Map(), msQ = new Map(), msS = new Map(), msQ2 = new Map(),
         MSP = { K: 6, m: 1.5695, s: 0.7937, g: 0.9645, b: 6.2125,
           f: [1.1128, 1.0437, 0.9712, 0.8687, 0.8561, 0.7835, 0.8279, 0.8281, 1.0022, 0.8607, 1.1340, 0.8523, 1.1492, 1.0120, 1.2392, 1.0899, 1.1029, 0.9225, 0.9779, 0.9546, 1.0934, 1.0408, 0.9467, 1.1493] },
         /* erfc for x >= 0, relative error under 1.2e-7 */
         msErfc = (x) => { const t = 1 / (1 + 0.5 * x); return t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); };
-      /* Clean: only NT's bars and bell boxes, the zigzag (ZG), the MS pane, the GA bands and the GC channel. On: CLO's toggles that are on are clicked off and
+      /* Clean: only NT's bars and bell boxes, the zigzag (ZG), the MS pane, the GA bands, the GC channel and the RV marks. On: CLO's toggles that are on are clicked off and
          remembered in clPrev (with the SZ / A depths and the Algos names that were off); off: they are clicked back on.
          clNew: j.js's name is still to be switched off when it loads */
       let showCL = false, clPrev = null, clInit = false, clNew = false;
@@ -3768,7 +3775,7 @@
           axChips();
           setSzDepth(0);
           setSscDepth(0);
-          ["ntTog", "zgTog", "msTog", "gaTog", "gcTog"].forEach((id) => on(id) || $(id).click());
+          ["ntTog", "zgTog", "msTog", "gaTog", "gcTog", "rvTog"].forEach((id) => on(id) || $(id).click());
         } else if (!v && showCL && clPrev) {
           (clPrev.ids || []).forEach((id) => on(id) || !$(id) || $(id).click());
           setSzDepth(clPrev.sz || 0);
@@ -3785,6 +3792,34 @@
         $("msTog").className = showMS ? "a" : "";
         $("msPane").classList.toggle("on", showMS);
         schedule();
+      }
+      function setShowRV(v) {
+        showRV = !!v;
+        $("rvTog").className = showRV ? "a" : "";
+        schedule();
+      }
+      /* RV: the closed 15m candles of 2 usual moves or more (the root mean square of the 100 before): rvM = [close time, side, size, high, low, next candle
+         or null, came back]; rebuilt only when a 15m candle closes or older ones load */
+      function rvBuild() {
+        const Q = 9e5, now = Math.floor(NOW() / Q) * Q, n = k15.length, key = n ? [n, k15[0].t, k15[n - 1].t, now].join("|") : "";
+        if (key === rvK) return;
+        rvK = key;
+        rvM = [];
+        const r = [0], cs = [0, 0];
+        let run = 0;
+        for (let i = 1; i < n && k15[i].t + Q <= now; i++) {
+          const a = k15[i - 1], c = k15[i];
+          r[i] = Math.log(c.c / a.c);
+          cs[i + 1] = cs[i] + r[i] * r[i];
+          run = c.t - a.t === Q ? run + 1 : 0;
+          const L = rvM[rvM.length - 1];
+          if (run && L && L[0] === c.t) (L[5] = c), (L[6] = r[i] * L[1] < 0);
+          if (run < 101) continue;
+          const z = Math.abs(r[i]) / Math.sqrt((cs[i] - cs[i - 100]) / 100);
+          if (z >= 2) rvM.push([c.t + Q, Math.sign(r[i]), z, c.h, c.l, null, false]);
+        }
+        const d = rvM.filter((m) => m[5]).slice(-20);
+        $("rvTog").textContent = d.length ? "RV " + d.filter((m) => m[6]).length + "/" + d.length : "RV";
       }
       function setShowGC(v) {
         showGC = !!v;
@@ -9277,6 +9312,33 @@
             g.restore();
             g.setLineDash([]);
           }
+          /* RV: a triangle on each big 15m candle at its close, pointing the way back; on the next one, at its close, a tick (came back) or a cross (went on) */
+          if (showRV && cfg.main && !side && geo.length > 1 && geo[1].c.t - geo[0].c.t <= 9e5) {
+            rvBuild();
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
+              xM = (T) => { const o = T - 45e4 >= gA.c.t && T - 45e4 < end ? geoAt(T - 45e4) : null; return o ? o.x + o.w * Math.min(1, (T - 45e4 - o.c.t) / iv) : null; };
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, gZ.x + gZ.w + 1 - x0, bot - top);
+            g.clip();
+            g.font = "bold 12px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+            for (const [T, sd, z, h, l, nx, back] of rvM) {
+              if (T < gA.c.t || T - 9e5 > end) continue;
+              const x = xM(T), y = sd > 0 ? Y(h) - 8 : Y(l) + 8, p = sd > 0 ? 54 : 57, x2 = nx ? xM(T + 9e5) : null;
+              if (x != null) {
+                g.beginPath(); g.moveTo(x - 4.5, y - 3.5 * sd); g.lineTo(x + 4.5, y - 3.5 * sd); g.lineTo(x, y + 3.5 * sd); g.closePath();
+                g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke(); g.fillStyle = "#455a64"; g.fill();
+                dHit.push({ x, y: y - 4, tx: "RV: this 15 min candle " + (sd > 0 ? "rose" : "fell") + " " + z.toFixed(1) + " usual moves.\n\nAfter such a " + (sd > 0 ? "rise" : "drop") + " the next one closed back " + p + "% of the time (2023 to 2026); when it did not, it moved further." });
+              }
+              if (x2 != null) {
+                const y2 = sd > 0 ? Y(nx.h) - 9 : Y(nx.l) + 9, tx = back ? "\u2713" : "\u2717";
+                g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeText(tx, x2, y2);
+                g.fillStyle = back ? "#2e7d32" : "#ad1457"; g.fillText(tx, x2, y2);
+                dHit.push({ x: x2, y: y2 - 4, tx: "RV: after the big " + (sd > 0 ? "rise" : "drop") + " before it, this 15 min candle " + (back ? "came back." : "went on.") });
+              }
+            }
+            g.restore();
+          }
           /* CZ: the coils of the days shown, a teal box each */
           if (showCZ && cfg.main && !side && geo.length > 1 && k5.length) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], end = gZ.c.t + iv,
@@ -13259,7 +13321,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 117;
+      const DEFAULTS_VER = 118;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -13317,6 +13379,7 @@
           showMS,
           showGA,
           showGC,
+          showRV,
           showCL,
           clPrev,
           showDR,
@@ -13523,6 +13586,8 @@
           setShowGA(st.showGA);
         if (st.dv >= 117 && typeof st.showGC === "boolean")
           setShowGC(st.showGC);
+        if (st.dv >= 118 && typeof st.showRV === "boolean")
+          setShowRV(st.showRV);
         /* Clean as saved; a page saved before it gets it on (applied once the buttons work) */
         if (st.dv >= 115 && typeof st.showCL === "boolean") {
           showCL = st.showCL;
@@ -13887,6 +13952,7 @@
       $("sjTog").onclick = () => (setShowSJ(!showSJ), sjTick());
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("gcTog").onclick = () => (setShowGC(!showGC), m4Tick());
+      $("rvTog").onclick = () => setShowRV(!showRV);
       $("gaTog").onclick = () => (setShowGA(!showGA), m4Tick());
       $("msTog").onclick = () => (setShowMS(!showMS), m4Tick(), vcTick());
       $("clTog").onclick = () => setClean(!showCL);
