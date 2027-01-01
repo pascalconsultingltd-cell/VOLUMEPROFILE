@@ -755,7 +755,7 @@
               ><button
                 id="gcTog"
                 class="a"
-                title="GC: a channel whose width is the MS gauge. Middle (blue dashed line): the mean of the last 12 hours' 5m closes. Blue edges: 2 times the distance from that mean the gauge expects for now, so the channel opens when the gauge rises and closes when it falls (the gauge's level at each hour's start, without its hour-of-day habit, reached evenly over the hour). A point at each closed 5m candle, never changed after. Measured on BTCUSDT 5m closes, 2024 to 2026: 97.5% were inside, and price went out about once a day. A range, not a direction"
+                title="GC: a stair channel whose width is the MS gauge, one step an hour. Middle (blue dashed line): the mean of the last 12 hourly closes. Blue edges: 2 times the distance from that mean the gauge expects for now, so the channel opens when the gauge rises and closes when it falls (the gauge's level without its hour-of-day habit). Each step is set at the hour's close, flat until the next, never changed after. Measured on BTCUSDT 5m closes, 2024 to 2026: 97.6% were inside, and price went out about 1.4 times a day. A range, not a direction"
               >
                 GC
               </button
@@ -9249,23 +9249,19 @@
             }
             g.restore();
           }
-          /* GC: the gauge's channel: the mean of the last 12 h of 5m closes, and 2 x msW x sqrt(12 / 3) (a walk's distance from its own 12 h mean) around it, a point at each closed 5m candle */
-          if (showGC && cfg.main && !side && geo.length > 1 && k5.length > 144) {
+          /* GC: the gauge's channel, a stair an hour: at each hour's close the mean of the last 12 hourly closes, and 2 x msW x sqrt(12 / 3) (a walk's distance from its own 12 h mean) around it, flat until the next close */
+          if (showGC && cfg.main && !side && geo.length > 1 && k5.length) {
             msBuild();
-            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], HR = 36e5, N = 144, end = Math.min(gZ.c.t + iv, NOW()), pts = [];
-            let lo = 0, hi = k5.length, sm = 0;
-            while (lo < hi) { const h = (lo + hi) >> 1; if (k5[h].t < gA.c.t - iv - 3e5) lo = h + 1; else hi = h; }
-            lo = Math.max(lo, N - 1);
-            for (let k = lo - N + 1; k < lo; k++) sm += k5[k].c;
-            for (let i = lo; i < k5.length; i++) {
-              const e = k5[i].t + 3e5;
-              if (e > end) break;
-              sm += k5[i].c;
-              const m = sm / N, T = Math.ceil(e / HR) * HR - HR, a = msW.get(T - HR), b = msW.get(T), o = geoAt(e - 1000);
-              if (a && b && o && k5[i].t - k5[i - N + 1].t === (N - 1) * 3e5)
-                pts.push([o.x + o.w * Math.min(1, (e - o.c.t) / iv), m, 4 * (a + (b - a) * (e - T) / HR) / 100]);
-              else if (pts.length && pts[pts.length - 1]) pts.push(null);
-              sm -= k5[i - N + 1].c;
+            const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], HR = 36e5, end = Math.min(gZ.c.t + iv, NOW()), T0 = Math.floor(gA.c.t / HR) * HR, hc = new Map(), pts = [],
+              xO = (t) => { if (t < gA.c.t) return gA.x - sw * (gA.c.t - t) / iv; const o = geoAt(t); return o ? o.x + o.w * Math.min(1, (t - o.c.t) / iv) : gZ.x + gZ.w; };
+            let lo = 0, hi = k5.length;
+            while (lo < hi) { const h = (lo + hi) >> 1; if (k5[h].t < T0 - 12 * HR) lo = h + 1; else hi = h; }
+            for (; lo < k5.length; lo++) if ((k5[lo].t + 3e5) % HR === 0) hc.set(k5[lo].t + 3e5, k5[lo].c);
+            for (let T = T0; T < end; T += HR) {
+              let m = 0;
+              for (let k = 0; k < 12; k++) m += hc.get(T - k * HR) || NaN;
+              const w = msW.get(T);
+              pts.push(m > 0 && w ? [xO(T), xO(Math.min(T + HR, end)), m / 12, 4 * w / 100] : null);
             }
             g.save();
             g.beginPath();
@@ -9275,7 +9271,7 @@
             for (const n of [0, 1, -1]) {
               g.setLineDash(n ? [] : [5, 4]); g.lineWidth = n ? 2 : 1.2;
               g.beginPath();
-              pts.forEach((q, i) => { if (!q) return; const y = Y(q[1] * Math.exp(n * q[2])); i && pts[i - 1] ? g.lineTo(q[0], y) : g.moveTo(q[0], y); });
+              pts.forEach((q, i) => { if (!q) return; const y = Y(q[2] * Math.exp(n * q[3])); i && pts[i - 1] ? g.lineTo(q[0], y) : g.moveTo(q[0], y); g.lineTo(q[1], y); });
               g.stroke();
             }
             g.restore();
