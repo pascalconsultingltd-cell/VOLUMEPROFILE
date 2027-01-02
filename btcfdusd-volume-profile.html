@@ -526,15 +526,9 @@
       <button
         id="clTog"
         class="a"
-        title="Clean: the main chart with only the grey bars and the time bells' boxes (NT), the zigzag (ZG), the MS pane, the GA bands and the GC channel. On: every other toggle of the main chart that is on is switched off and remembered; off: they come back. The Algos names go off too. Orders and alerts are not touched"
+        title="Clean: the main chart with only the grey bars (NT), the Power PSAR (SAR) and MS. Any toggle can be added by hand after. On: every other toggle of the main chart that is on is switched off and remembered; off: they come back. The Algos names go off too. Orders and alerts are not touched"
       >
         Clean
-      </button>
-      <button
-        id="soTog"
-        title="PSAR: the main chart with only the candles and the Power PSAR (SAR), and the MS pane under it (its marks on the candles are hidden). On: every other drawing of the main chart is switched off and remembered; off: they come back. Your own drawings, orders and alerts are not touched"
-      >
-        PSAR
       </button>
       <span class="clr"
         ><button
@@ -785,6 +779,20 @@
                 title="NW: Nadaraya-Watson envelope (after LuxAlgo), purple lines, in its version that does not repaint: a Gaussian mean of the past closes only (bandwidth 8 candles), plus and minus 3 times the mean distance of the last 499 closes from it. Purple triangle down: the close went over the top line. Up: the close went under the bottom line. Time frame of the chart, closed candles only, never changed after. The scale ignores it."
               >
                 NW
+              </button
+              ><button
+                id="bbTog"
+                class="a"
+                title="BB: the time bells' boxes on the grey bars (NT), each with its VWAP. Off: the grey bars alone"
+              >
+                BB
+              </button
+              ><button
+                id="stTog"
+                class="a"
+                title="ST: the start marks on the main chart (they need MS on): the diamonds with their word, the box over the 4 hours after a lull, and the + or - at 12:00 UTC. Off: of MS only its rings and dots stay on the candles"
+              >
+                ST
               </button
               ><button
                 id="sarTog"
@@ -3785,17 +3793,17 @@
          before the last 00:00 UTC (msQ2: that 00:00 -> [1/3 point, 2/3 point]); only the first such hour of a UTC day is kept
          (msLS, msLL: the day of the last one kept), so a mark does not depend on where the loaded history starts.
          clock: no flag kept, each 00:00 and 12:00 UTC close with msE known is one */
-      let showMS = true, showGA = true, showGC = true, showSS = true, ssK = "", ssV = null, showFE = true, feV = new Map(), showNW = true, nwK = "", nwV = null, showSAR = true, sarK = "", sarV = null, showRV = true, rvM = [], rvK = "", msN = 0, msT0 = 0, msP = null, msLC = 0, msLJ = 0, msLS = 0, msLL = 0;
+      let showMS = true, showGA = true, showGC = true, showSS = true, ssK = "", ssV = null, showFE = true, feV = new Map(), showNW = true, nwK = "", nwV = null, showBB = true, showST = true, showSAR = true, sarK = "", sarV = null, showRV = true, rvM = [], rvK = "", msN = 0, msT0 = 0, msP = null, msLC = 0, msLJ = 0, msLS = 0, msLL = 0;
       const msM = new Map(), msV = new Map(), msW = new Map(), /* msW: hour close -> the size (%) expected an hour, the hour-of-day factor left at its mean (GC); msV: hour close -> the variance (%^2) expected for the next hour (GA) */ msC = new Map(), msE = new Map(), msQ = new Map(), msS = new Map(), msQ2 = new Map(),
         MSP = { K: 6, m: 1.5695, s: 0.7937, g: 0.9645, b: 6.2125,
           f: [1.1128, 1.0437, 0.9712, 0.8687, 0.8561, 0.7835, 0.8279, 0.8281, 1.0022, 0.8607, 1.1340, 0.8523, 1.1492, 1.0120, 1.2392, 1.0899, 1.1029, 0.9225, 0.9779, 0.9546, 1.0934, 1.0408, 0.9467, 1.1493] },
         /* erfc for x >= 0, relative error under 1.2e-7 */
         msErfc = (x) => { const t = 1 / (1 + 0.5 * x); return t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); };
-      /* Clean: only NT's bars and bell boxes, the zigzag (ZG), the MS pane, the GA bands, the GC channel, the SS, FE and NW lines, the SAR dots and the RV marks. On: CLO's toggles that are on are clicked off and
+      /* Clean: only NT's bars, the SAR and MS (its pane and its rings). On: CLO's toggles that are on are clicked off and
          remembered in clPrev (with the SZ / A depths and the Algos names that were off); off: they are clicked back on.
          clNew: j.js's name is still to be switched off when it loads */
-      let showCL = false, clPrev = null, clInit = false, clNew = false, showSO = false, soPrev = null, soInit = false;
-      const CLO = ["bxTog", "b2Tog", "ibTog", "gzTog", "zkTog", "gwTog", "zbTog", "zfTog", "vwTog", "v2Tog", "r12Tog", "r24Tog", "r7Tog", "rmTog", "czTog", "vxTog",
+      let showCL = false, clPrev = null, clInit = false, clNew = false, clRe = null;
+      const CLO = ["bbTog", "stTog", "zgTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "rvTog", "pbTog", "bxTog", "b2Tog", "ibTog", "gzTog", "zkTog", "gwTog", "zbTog", "zfTog", "vwTog", "v2Tog", "r12Tog", "r24Tog", "r7Tog", "rmTog", "czTog", "vxTog",
         "jpTog", "sjTog", "jvTog", "drTog", "dbTog", "m4Tog", "dialTog", "qmTog", "frTog", "orTog", "gpTog", "dtTog", "bpTog", "phTog", "pcTog", "bzTog", "rkTog", "rjTog",
         "rtTog", "rlTog", "swTog", "flTog", "oiTog", "tdTog", "toTog", "tzTog", "iTog", "ioTog", "ipTog", "tTog", "lvTog", "gbTog"];
       function setClean(v) {
@@ -3810,7 +3818,7 @@
           axChips();
           setSzDepth(0);
           setSscDepth(0);
-          ["ntTog", "zgTog", "msTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "sarTog", "rvTog"].forEach((id) => on(id) || $(id).click());
+          ["ntTog", "msTog", "sarTog"].forEach((id) => on(id) || $(id).click());
         } else if (!v && showCL && clPrev) {
           (clPrev.ids || []).forEach((id) => on(id) || !$(id) || $(id).click());
           setSzDepth(clPrev.sz || 0);
@@ -3820,31 +3828,6 @@
         }
         showCL = v;
         $("clTog").className = showCL ? "a" : "";
-        schedule();
-      }
-      /* PSAR: only NT's bars, the SAR and the MS pane (without MS's marks on the candles); soPrev keeps what was on, what was off and the depths, as clPrev */
-      function setSolo(v) {
-        v = !!v;
-        const on = (id) => $(id) && $(id).className === "a", K = ["ntTog", "sarTog", "msTog"];
-        if (v && !showSO) {
-          soPrev = { ids: CLO.concat("pbTog", "zgTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "rvTog").filter(on), no: K.filter((id) => !on(id)), sz: szDepth, ssc: sscDepth, ax: [...axOff] };
-          soPrev.ids.concat(soPrev.no).forEach((id) => $(id).click());
-          Object.keys(AXN).concat(axJ ? [axJ.n] : []).forEach((n) => axOff.add(n));
-          axSel = null;
-          clNew = !axJ;
-          axChips();
-          setSzDepth(0);
-          setSscDepth(0);
-        } else if (!v && showSO && soPrev) {
-          (soPrev.ids || []).forEach((id) => on(id) || !$(id) || $(id).click());
-          (soPrev.no || []).forEach((id) => on(id) && $(id).click());
-          setSzDepth(soPrev.sz || 0);
-          setSscDepth(soPrev.ssc || 0);
-          if (soPrev.ax) axOff = new Set(soPrev.ax), axChips(), loadAXh();
-          soPrev = null;
-        }
-        showSO = v;
-        $("soTog").className = showSO ? "a" : "";
         schedule();
       }
       function setShowMS(v) {
@@ -3901,6 +3884,16 @@
         $("nwTog").className = showNW ? "a" : "";
         schedule();
       }
+      function setShowBB(v) {
+        showBB = !!v;
+        $("bbTog").className = showBB ? "a" : "";
+        schedule();
+      }
+      function setShowST(v) {
+        showST = !!v;
+        $("stTog").className = showST ? "a" : "";
+        schedule();
+      }
       function setShowSAR(v) {
         showSAR = !!v;
         $("sarTog").className = showSAR ? "a" : "";
@@ -3933,10 +3926,10 @@
         const at = (f, h) => { const [a, b] = f.format(d + 432e5).split(":"); return d + 432e5 + (h - a - b / 60) * 36e5; };
         return [[d + 288e5, "A"], [at(feLo, 16.5), "L"], [at(feNy, 16), "N"]];
       }
-      /* FE: 20 sines found one by one on x (newest close first), each by Quinn and Fernandes' frequency then least squares, run L candles forward; moves from now */
-      function feFit(x, L) {
+      /* FE: H sines found one by one on x (newest close first), each by Quinn and Fernandes' frequency then least squares, run L candles forward; moves from now */
+      function feFit(x, L, H = 20) {
         const n = x.length, av = x.reduce((a, b) => a + b, 0) / n, d = x.map((v) => v - av), z = new Array(n).fill(0), y = new Array(L + 1).fill(0);
-        for (let h = 0; h < 20; h++) {
+        for (let h = 0; h < H; h++) {
           let al = 0, be = 2, it = 0;
           z[0] = d[0];
           while (Math.abs(al - be) > 1e-4 && it++ < 500) {
@@ -4065,6 +4058,18 @@
          2 x the mean move of the 100 hours before it, small = the rest. 1 both sums up, -1 both down, 0 not on one side or no big hour,
          null while a close is missing. msNN: T -> side, kept once known */
       const msNN = new Map();
+      /* drift, 2 h after the session's end E: the side price left the forecast made at E (5 sines on BTCUSDT's 100 closes of 5 min, in logs), kept when it is the side
+         of the mean of the last 960 hourly closes: 1, -1 or 0; null until its candles are loaded; kept once known */
+      const drM = new Map();
+      function driftAt(E) {
+        if (drM.has(E)) return drM.get(E);
+        const T = E + 72e5, x = [], c = (t) => { const u = uk5.get(t - 3e5); return u && 100 * Math.log(u[3]); }, e = c(T), h = Math.floor(T / 36e5) * 36e5, i = m4A.length ? (h - m4A[0][0]) / 36e5 : -1, a = m4A[i];
+        for (let k = 0; k < 100; k++) { const v = c(E - k * 3e5); if (!v) return null; x.push(v); }
+        if (!e || !a || a[0] !== h) return null;
+        const J = Math.sign(e - x[0] - feFit(x, 24, 5)[24]), v = J && J === (Math.exp(e / 100) > a[1] ? 1 : -1) ? J : 0;
+        drM.set(E, v);
+        return v;
+      }
       function noonAt(T) {
         if (msNN.has(T)) return msNN.get(T);
         const r = [];
@@ -4957,6 +4962,7 @@
       /* the start diamonds' words on hover (dHit: this draw's, handed to gHit): the signal, then what its algo does with it */
       let dHit = [];
       const DTX = {
+        drift: "drift: 2 hours after a session's end (Asia 08:00 UTC, London 16:30 London time, New York 16:00 New York time), price has left the 2 hour forecast made at that end (5 sine waves on the last 100 closes of 5 min), and on the same side as its 40-day mean.\nalgdrift: over both, buys its size; under both, sells it; one order at the best price for 1 hour at most, undone the same way from the next session's end, what is left 1 hour later at market.",
         lull: "lull: the gauge back under 10% after 20% or more in the 24 hours before, this hourly close within 0.5% of the lowest of the last 24, yesterday's close not over its 40-day mean.\nalglull: sells its size over the 4 hours after it (the box), a limit at each 5m close. No buy back: the exit is by hand.",
         calm: "calm: a quiet market (the expected move of the next 24 hours in the lowest 40% of the last year), this hourly close the lowest of the last 24 and under the close 20 days before.\nalgcalm: sells its size over the next hour, a limit at each 5m close; buys it back over hours 44 to 48, what is left at market at 48 hours.",
         jump: "jump: the gauge at 20% or more and the last 2 hours up 1% or more; not after a week up over 5%, not when one of the 2 hours was a rare up hour.\nalgjump: one offer 0.3% over this close, left 1 hour. Sold: a bid half the jump under the sale price; after 6 hours what is left is bought back over 1 hour, a bid at each 5m close, the rest at market at 7 h 15.",
@@ -5211,7 +5217,7 @@
         s.onload = s.onerror = () => {
           s.remove();
           axJ = window.J && window.J.n ? window.J : null;
-          if (axJ && clNew && (showCL || showSO)) axOff.add(axJ.n), (clNew = false);
+          if (axJ && clNew && showCL) axOff.add(axJ.n), (clNew = false);
           axVal();
           axChips();
           schedule();
@@ -8931,7 +8937,7 @@
              fixed, today's follow the VP.
              B2 on: the time bells instead (timeBells), one box each;
              the open one dashed, to its last half hour decided */
-          if (cfg.main && (showBX || showB2 || (neat && !showSO)) && !side && geo.length) {
+          if (cfg.main && (showBX || showB2 || (neat && showBB)) && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
               xAt = (t) => {
                 const o = geoAt(t);
@@ -9703,7 +9709,7 @@
              over the 4 hours after it, from their high to their low, a mark at their open (left) and their close (right), drawn once those
              4 hours are closed; until then a dashed line at the open. The same diamond for msM's calm, jump and still, with their word;
              msM's loud is a buy: the green diamond under the candle (dm, below) */
-          if (showMS && !showSO && cfg.main && !side && geo.length > 1) {
+          if (showMS && cfg.main && !side && geo.length > 1) {
             msBuild();
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], HR = 36e5;
             g.save();
@@ -9716,7 +9722,7 @@
             const cAt = (t) => { let lo = 0, hi = arr.length - 1, r = null; while (lo <= hi) { const k = (lo + hi) >> 1; if (arr[k].t <= t) (r = arr[k]), (lo = k + 1); else hi = k - 1; } return r && t - r.t < iv ? r : null; };
             const xAt = (t) => { const q = geoAt(t - 1000); return q ? q.x + q.w * Math.min(1, (t - q.c.t) / iv) : x0; };
             for (let T = Math.ceil((gA.c.t + 1) / HR) * HR - 4 * HR; T <= Math.min(gZ.c.t + iv, NOW()); T += HR) {
-              const m = msM.get(T), a = m && m[3] ? cAt(T - 1000) : null, end = T + 4 * HR;
+              const m = msM.get(T), a = showST && m && m[3] ? cAt(T - 1000) : null, end = T + 4 * HR;
               if (!a) continue;
               const z = end <= NOW() ? cAt(end - 1000) : null, xa = xAt(T), xb = xAt(Math.min(end, NOW())), ya = Y(a.c), yb = z ? Y(z.c) : ya;
               if (xb <= xa) continue;
@@ -9734,7 +9740,7 @@
               const m = msM.get(T), ck = T % (12 * HR) === 0 && msE.get(T) > 0, o = m && (m[1] < 0.01 || m[3] || m[4] || m[5] || m[6] || ck) ? geoAt(T - 1000) : null;
               if (!o) continue;
               const full = m[1] < 0.001, col = m[2] > 0 ? "#089981" : "#e53935", x = o.x + o.w * Math.min(1, (T - o.c.t) / iv), y = Y(o.c.c);
-              if (m[3] || m[4] || m[5] || m[6] || ck) {
+              if (showST && (m[3] || m[4] || m[5] || m[6] || ck)) {
                 const wd = [m[3] && "lull", m[4] && "calm", m[5] && "jump", m[6] && "still", ck && "clock", ck && msVC.get(T) < 5 && "vc"].filter(Boolean).join(" ");
                 const yd = Math.max(top + 24, Y(o.c.h) - 14);
                 g.beginPath(); g.moveTo(x, yd - 7); g.lineTo(x + 6, yd); g.lineTo(x, yd + 7); g.lineTo(x - 6, yd); g.closePath();
@@ -9757,6 +9763,7 @@
             /* the same diamond where a rule would have started: a buy green under the candle, a sale orange over it. vz's buys from the
                Algos marks (ax, the last 3 days); qt's turns to long or short (msQT, the last 240 hours) */
             const dm = (t, buy, wd) => {
+              if (!showST) return;
               const o = t - 1000 >= gA.c.t && t - 1000 < gZ.c.t + iv ? geoAt(t - 1000) : null;
               if (!o) return;
               const x = o.x + o.w * Math.min(1, (t - o.c.t) / iv), yd = buy ? Math.min(bot - 24, Y(o.c.l) + 14) : Math.max(top + 24, Y(o.c.h) - 14), yt = yd + (buy ? 15 : -15);
@@ -9768,6 +9775,7 @@
             };
             (ax.algvz || []).forEach(([t, sd]) => sd > 0 && dm(t + 1000, true, "vz"));
             for (let T = Math.ceil((gA.c.t + 1) / HR) * HR; T <= Math.min(gZ.c.t + iv, NOW()); T += HR) { const m = msM.get(T); m && m[7] && dm(T, true, "loud"); }
+            for (let d = dayOf(gA.c.t) - 864e5; d <= gZ.c.t; d += 864e5) for (const [E] of feEnds(d)) { const v = E + 72e5 <= NOW() && E + 72e5 > gA.c.t ? driftAt(E) : 0; v && dm(E + 72e5, v > 0, "drift"); }
             qtBuild();
             msQT.forEach(([t, sd]) => dm(t, sd > 0, "qt"));
             /* 16:00 UTC, on the bells as known then (blDay's state 32, the day before's at its end): turn = a turn day (its first bell not
@@ -10944,7 +10952,7 @@
           }
           /* noon (MS): a green + under the candle closing at 12:00 UTC or a red − over it (above the clock diamond and its word), the days
              the morning has a side (noonAt); over the zigzag and the other drawings, so its sign stays readable */
-          if (showMS && !showSO && cfg.main && !side && geo.length > 1) {
+          if (showMS && showST && cfg.main && !side && geo.length > 1) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1];
             g.save();
             g.beginPath();
@@ -13631,7 +13639,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 123;
+      const DEFAULTS_VER = 124;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -13696,8 +13704,8 @@
           showRV,
           showCL,
           clPrev,
-          showSO,
-          soPrev,
+          showBB,
+          showST,
           showDR,
           showOR,
           showGP,
@@ -13919,13 +13927,12 @@
           clInit = true;
           $("clTog").className = showCL ? "a" : "";
         }
-        if (st.dv >= 122 && typeof st.showSO === "boolean") {
-          showSO = st.showSO;
-          soPrev = st.soPrev || null;
-          soInit = true;
-          $("soTog").className = showSO ? "a" : "";
-          if (st.dv < 123 && showSO && !showMS) setShowMS(true); /* saved before the view kept MS */
-        }
+        if (st.dv >= 124 && typeof st.showBB === "boolean")
+          setShowBB(st.showBB);
+        if (st.dv >= 124 && typeof st.showST === "boolean")
+          setShowST(st.showST);
+        if (st.dv < 124) clRe = st.showCL ? st.clPrev || st.soPrev : st.soPrev; /* Clean's content changed: applied again, what was on before it kept */
+        if (st.dv < 124) clInit = false, showCL = false;
         if (st.dv >= 106 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
         if (st.dv >= 100 && typeof st.showGP === "boolean")
@@ -14290,8 +14297,9 @@
       $("rvTog").onclick = () => setShowRV(!showRV);
       $("gaTog").onclick = () => (setShowGA(!showGA), m4Tick());
       $("msTog").onclick = () => (setShowMS(!showMS), m4Tick(), vcTick());
-      $("clTog").onclick = () => (showSO ? setSolo(false) : setClean(!showCL));
-      $("soTog").onclick = () => setSolo(!showSO);
+      $("clTog").onclick = () => setClean(!showCL);
+      $("bbTog").onclick = () => setShowBB(!showBB);
+      $("stTog").onclick = () => setShowST(!showST);
       $("drTog").onclick = () => setShowDR(!showDR);
       $("m4Tog").onclick = () => (setShowM4(!showM4), m4Tick());
       $("dialTog").onclick = () => (setShowDial(!showDial), m4Tick());
@@ -14310,7 +14318,7 @@
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
       $("szTog").oncontextmenu = (e) => (e.preventDefault(), setSzDepth((szDepth + 5) % 6));
       if (!clInit) setClean(true);
-      if (!soInit) setSolo(true);
+      if (clRe && clPrev) clPrev = { ...clRe, ids: [...new Set([...(clRe.ids || []), ...clPrev.ids])] };
       /* replay at RT: the data cut there (USDT seconds and FDUSD
          trades before it, the 15m candle at RT rebuilt from its
          trades) and the caches, swapped in while the main chart
