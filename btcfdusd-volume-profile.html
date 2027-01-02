@@ -769,7 +769,7 @@
               ><button
                 id="feTog"
                 class="a"
-                title="FE: Fourier forecast (after loxx), teal dotted line. Every 100 candles, 20 sine waves are found one after the other on the last 300 closes (Quinn and Fernandes) and run forward over the next 100 candles, from the close where the fit was made (the dot). A forecast is made once and never changed, so the old ones stay beside what the price did next. Time frame of the chart, closed candles only. The scale ignores it."
+                title="FE: Fourier forecast (after loxx), teal dotted line. At the end of each session (A = Asia, 08:00 UTC; L = London, 16:30 London time; N = New York, 16:00 New York time), 20 sine waves are found one after the other on the last 300 closes (Quinn and Fernandes) and run forward to the end of the next session, from the close where the fit was made (the dot). On candles over 1 h: every 100 candles, for 100 candles. A forecast is made once and never changed, so the old ones stay beside what the price did next. Time frame of the chart, closed candles only. The scale ignores it."
               >
                 FE
               </button
@@ -3863,9 +3863,15 @@
         $("nwTog").className = showNW ? "a" : "";
         schedule();
       }
-      /* FE: 20 sines found one by one on x (newest close first), each by Quinn and Fernandes' frequency then least squares, run 100 candles forward; moves from now */
-      function feFit(x) {
-        const n = x.length, av = x.reduce((a, b) => a + b, 0) / n, d = x.map((v) => v - av), z = new Array(n).fill(0), y = new Array(101).fill(0);
+      /* FE: the session ends of a UTC day, in ms: Asia 08:00 UTC, London 16:30 and New York 16:00 in their own time (summer time included) */
+      const feOf = (z) => new Intl.DateTimeFormat("en-GB", { timeZone: z, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), feLo = feOf("Europe/London"), feNy = feOf("America/New_York");
+      function feEnds(d) {
+        const at = (f, h) => { const [a, b] = f.format(d + 432e5).split(":"); return d + 432e5 + (h - a - b / 60) * 36e5; };
+        return [[d + 288e5, "A"], [at(feLo, 16.5), "L"], [at(feNy, 16), "N"]];
+      }
+      /* FE: 20 sines found one by one on x (newest close first), each by Quinn and Fernandes' frequency then least squares, run L candles forward; moves from now */
+      function feFit(x, L) {
+        const n = x.length, av = x.reduce((a, b) => a + b, 0) / n, d = x.map((v) => v - av), z = new Array(n).fill(0), y = new Array(L + 1).fill(0);
         for (let h = 0; h < 20; h++) {
           let al = 0, be = 2, it = 0;
           z[0] = d[0];
@@ -3882,7 +3888,7 @@
             a = ok ? ((Xs - Sx * Ss) * (Cs - Sc * Ss) - (Xc - Sx * Sc) * (SS - Ss * Ss)) / q : 0,
             b = ok ? ((Xc - Sx * Sc) * (Cs - Sc * Ss) - (Xs - Sx * Ss) * (Cc - Sc * Sc)) / q : 0, m = Sx - a * Sc - b * Ss;
           for (let i = 0; i < n; i++) d[i] -= m + a * Math.cos(w * i) + b * Math.sin(w * i);
-          for (let k = 0; k <= 100; k++) y[k] += m + a * Math.cos(w * k) - b * Math.sin(w * k);
+          for (let k = 0; k <= L; k++) y[k] += m + a * Math.cos(w * k) - b * Math.sin(w * k);
         }
         return y.map((v) => v - y[0]);
       }
@@ -9431,7 +9437,7 @@
             g.stroke();
             g.restore();
           }
-          /* FE: a forecast every 100 candles (on the clock), made once from the 300 closes before, drawn from its close; kept as it was made */
+          /* FE: a forecast at each session's end (over 1 h candles: every 100 candles), made once from the 300 closes before, drawn from its close to the next session's end; kept as it was made */
           if (showFE && cfg.main && !side && geo.length > 1) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], B = 100 * iv, cw = gZ.w,
               xE = (t) => { if (t < gA.c.t) return gA.x - cw * ((gA.c.t - t) / iv - 1); if (t > gZ.c.t) return gZ.x + gZ.w + cw * (t - gZ.c.t) / iv; const o = geoAt(t); return o ? o.x + o.w : null; };
@@ -9440,14 +9446,23 @@
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
             g.strokeStyle = g.fillStyle = "#00838f"; g.lineWidth = 2; g.lineJoin = "round";
-            for (let T = Math.floor(gA.c.t / B) * B; T <= gZ.c.t && T + iv <= NOW(); T += B) {
+            const FA = [];
+            if (iv > 36e5) for (let T = Math.floor(gA.c.t / B) * B; T <= gZ.c.t; T += B) FA.push([T, 100, ""]);
+            else {
+              const e = [];
+              for (let d = Math.floor(gA.c.t / 864e5) * 864e5 - 864e5; d <= gZ.c.t + 1728e5; d += 864e5) e.push(...feEnds(d));
+              e.slice(1).forEach(([t, n], i) => { const T = Math.floor(e[i][0] / iv) * iv - iv; FA.push([T, Math.round((t - e[i][0]) / iv), e[i][1]]); });
+            }
+            g.font = "bold 10px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "bottom";
+            for (const [T, L, nm] of FA) {
+              if (T > gZ.c.t || T + L * iv < gA.c.t || T + iv > NOW()) continue;
               const key = TF + T;
               let f = feV.get(key);
               if (!f) {
                 let lo = 0, hi = arr.length;
                 while (lo < hi) { const h = (lo + hi) >> 1; if (arr[h].t < T) lo = h + 1; else hi = h; }
                 if (lo < 299 || !arr[lo] || arr[lo].t !== T || T - arr[lo - 299].t !== 299 * iv) continue;
-                f = { c: arr[lo].c, y: feFit(arr.slice(lo - 299, lo + 1).map((c) => c.c).reverse()) };
+                f = { c: arr[lo].c, y: feFit(arr.slice(lo - 299, lo + 1).map((c) => c.c).reverse(), L) };
                 feV.set(key, f);
               }
               g.setLineDash([2, 3]);
@@ -9456,6 +9471,7 @@
               g.stroke();
               g.setLineDash([]);
               g.beginPath(); g.arc(xE(T), Y(f.c), 3.5, 0, 7); g.fill();
+              if (nm) g.fillText(nm, xE(T), Y(f.c) - 6);
             }
             g.restore();
           }
