@@ -781,6 +781,13 @@
                 NW
               </button
               ><button
+                id="sarTog"
+                class="a"
+                title="SAR: Parabolic SAR (0.02, 0.02, 0.2) with the marks of the Power PSAR script, on the closed candles of the chart's time frame. Dots: green under the price = up leg, red over it = down leg; a wick through the dots turns the leg. P: the leg has power, its dots have passed the dot the price broke when it turned. C: the trend goes on: 3 candles in a row clear the broken dot, after a leg the other way that never got power. Marks are set at a close and never changed after. Dots start after the first 10 turns of the loaded candles. Measured on BTCUSDT, 2019 to 2026: the turns say nothing on candles of 5 min to 4 h; on daily candles P follows the slow trend, like a 40-day average. The scale ignores it."
+              >
+                SAR
+              </button
+              ><button
                 id="rvTog"
                 class="a"
                 title="RV: does a big 15 min candle come back? A small triangle marks each closed 15 min candle that moved 2 times the usual or more (usual = root mean square of the 100 candles before it), pointing the way back. At the close of the next 15 min candle: a tick if it closed back the other way, a cross if it went on. Marks are set at a close and never changed after. The button shows how many of the last 20 came back. Measured on BTCUSDT, 2023 to 2026: 54% came back after a big rise, 57% after a big drop, but the ones that went on moved further, so on average about nothing was left. Hidden on candles over 15 min. To read the market, not a signal"
@@ -3772,13 +3779,13 @@
          before the last 00:00 UTC (msQ2: that 00:00 -> [1/3 point, 2/3 point]); only the first such hour of a UTC day is kept
          (msLS, msLL: the day of the last one kept), so a mark does not depend on where the loaded history starts.
          clock: no flag kept, each 00:00 and 12:00 UTC close with msE known is one */
-      let showMS = true, showGA = true, showGC = true, showSS = true, ssK = "", ssV = null, showFE = true, feV = new Map(), showNW = true, nwK = "", nwV = null, showRV = true, rvM = [], rvK = "", msN = 0, msT0 = 0, msP = null, msLC = 0, msLJ = 0, msLS = 0, msLL = 0;
+      let showMS = true, showGA = true, showGC = true, showSS = true, ssK = "", ssV = null, showFE = true, feV = new Map(), showNW = true, nwK = "", nwV = null, showSAR = true, sarK = "", sarV = null, showRV = true, rvM = [], rvK = "", msN = 0, msT0 = 0, msP = null, msLC = 0, msLJ = 0, msLS = 0, msLL = 0;
       const msM = new Map(), msV = new Map(), msW = new Map(), /* msW: hour close -> the size (%) expected an hour, the hour-of-day factor left at its mean (GC); msV: hour close -> the variance (%^2) expected for the next hour (GA) */ msC = new Map(), msE = new Map(), msQ = new Map(), msS = new Map(), msQ2 = new Map(),
         MSP = { K: 6, m: 1.5695, s: 0.7937, g: 0.9645, b: 6.2125,
           f: [1.1128, 1.0437, 0.9712, 0.8687, 0.8561, 0.7835, 0.8279, 0.8281, 1.0022, 0.8607, 1.1340, 0.8523, 1.1492, 1.0120, 1.2392, 1.0899, 1.1029, 0.9225, 0.9779, 0.9546, 1.0934, 1.0408, 0.9467, 1.1493] },
         /* erfc for x >= 0, relative error under 1.2e-7 */
         msErfc = (x) => { const t = 1 / (1 + 0.5 * x); return t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); };
-      /* Clean: only NT's bars and bell boxes, the zigzag (ZG), the MS pane, the GA bands, the GC channel, the SS, FE and NW lines and the RV marks. On: CLO's toggles that are on are clicked off and
+      /* Clean: only NT's bars and bell boxes, the zigzag (ZG), the MS pane, the GA bands, the GC channel, the SS, FE and NW lines, the SAR dots and the RV marks. On: CLO's toggles that are on are clicked off and
          remembered in clPrev (with the SZ / A depths and the Algos names that were off); off: they are clicked back on.
          clNew: j.js's name is still to be switched off when it loads */
       let showCL = false, clPrev = null, clInit = false, clNew = false;
@@ -3797,7 +3804,7 @@
           axChips();
           setSzDepth(0);
           setSscDepth(0);
-          ["ntTog", "zgTog", "msTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "rvTog"].forEach((id) => on(id) || $(id).click());
+          ["ntTog", "zgTog", "msTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "sarTog", "rvTog"].forEach((id) => on(id) || $(id).click());
         } else if (!v && showCL && clPrev) {
           (clPrev.ids || []).forEach((id) => on(id) || !$(id) || $(id).click());
           setSzDepth(clPrev.sz || 0);
@@ -3862,6 +3869,32 @@
         showNW = !!v;
         $("nwTog").className = showNW ? "a" : "";
         schedule();
+      }
+      function setShowSAR(v) {
+        showSAR = !!v;
+        $("sarTog").className = showSAR ? "a" : "";
+        schedule();
+      }
+      /* SAR: {candle time: [dot, 1 up leg / -1 down leg, mark (2 power, 1 goes on, 0 none)]} of the closed candles x, from the 11th turn on */
+      function sarFit(x) {
+        const o = new Map();
+        if (x.length < 3) return o;
+        let up = x[1].c > x[0].c, sar = up ? x[0].l : x[0].h, ep = up ? x[1].h : x[1].l, af = 0.02, save = sar, pw = 0, pr = 0, va = 0, tr = 1, n = 0;
+        for (let i = 2; i < x.length; i++) {
+          const a = x[i - 1], b = x[i - 2], c = x[i], was = sar, p0 = pw;
+          let fl = false, m = 0;
+          sar += af * (ep - sar);
+          sar = up ? Math.min(sar, a.l, b.l) : Math.max(sar, a.h, b.h);
+          if (up ? c.l < sar : c.h > sar) { fl = true; up = !up; sar = up ? Math.min(ep, c.l) : Math.max(ep, c.h); ep = up ? c.h : c.l; af = 0.02; }
+          else if (up ? c.h > ep : c.l < ep) { ep = up ? c.h : c.l; af = Math.min(af + 0.02, 0.2); }
+          if (fl) { va = 0; save = was; pr = pw; n++; }
+          if (up) { if (Math.min(c.l, a.l, b.l) > save) va = 1; if (sar > save) pw = 1; }
+          else { if (Math.max(c.h, a.h, b.h) < save) va = -1; if (sar < save) pw = -1; }
+          if (va && va !== tr && va === (up ? 1 : -1)) { tr = va; if (pr === va) m = 1; }
+          if (pw !== p0) m = 2;
+          if (n > 10) o.set(c.t, [sar, up ? 1 : -1, m]);
+        }
+        return o;
       }
       /* FE: the session ends of a UTC day, in ms: Asia 08:00 UTC, London 16:30 and New York 16:00 in their own time (summer time included) */
       const feOf = (z) => new Intl.DateTimeFormat("en-GB", { timeZone: z, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), feLo = feOf("Europe/London"), feNy = feOf("America/New_York");
@@ -9511,6 +9544,28 @@
             }
             g.restore();
           }
+          /* SAR: its dots on closed candles, P where a leg gets power, C where the trend goes on */
+          if (showSAR && cfg.main && !side && geo.length > 1) {
+            const iv = geo[1].c.t - geo[0].c.t, x = arr.filter((c) => c.t + iv <= NOW()), key = TF + x.length + "," + (x[0] || {}).t;
+            if (key !== sarK) { sarK = key; sarV = sarFit(x); }
+            g.save();
+            g.beginPath();
+            g.rect(x0, top, px0 - x0, bot - top);
+            g.clip();
+            g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+            for (const o of geo) {
+              const q = sarV.get(o.c.t);
+              if (!q) continue;
+              const X = o.x + o.w / 2, d = q[1], y = Y(q[0]);
+              g.fillStyle = d > 0 ? "#2e7d32" : "#c62828";
+              g.beginPath(); g.arc(X, y, Math.max(1.1, Math.min(2.2, o.w / 3)), 0, 7); g.fill();
+              if (!q[2]) continue;
+              const yy = y + 11 * d, tx = q[2] > 1 ? "P" : "C";
+              g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeText(tx, X, yy); g.fillText(tx, X, yy);
+              dHit.push({ x: X, y: yy - 4, tx: "SAR " + tx + ": " + (q[2] > 1 ? "the " + (d > 0 ? "up" : "down") + " leg has power: its dots passed the dot broken when it turned." : "the " + (d > 0 ? "rise" : "fall") + " goes on: 3 candles clear the broken dot, and the leg against it never got power.") });
+            }
+            g.restore();
+          }
           /* RV: a triangle on each big 15m candle at its close, pointing the way back; on the next one, at its close, a tick (came back) or a cross (went on) */
           if (showRV && cfg.main && !side && geo.length > 1 && geo[1].c.t - geo[0].c.t <= 9e5) {
             rvBuild();
@@ -13539,7 +13594,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 120;
+      const DEFAULTS_VER = 121;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -13600,6 +13655,7 @@
           showSS,
           showFE,
           showNW,
+          showSAR,
           showRV,
           showCL,
           clPrev,
@@ -13813,6 +13869,8 @@
           setShowFE(st.showFE);
         if (st.dv >= 120 && typeof st.showNW === "boolean")
           setShowNW(st.showNW);
+        if (st.dv >= 121 && typeof st.showSAR === "boolean")
+          setShowSAR(st.showSAR);
         if (st.dv >= 118 && typeof st.showRV === "boolean")
           setShowRV(st.showRV);
         /* Clean as saved; a page saved before it gets it on (applied once the buttons work) */
@@ -14180,6 +14238,7 @@
       $("jvTog").onclick = () => setShowJV(!showJV);
       $("feTog").onclick = () => setShowFE(!showFE);
       $("nwTog").onclick = () => setShowNW(!showNW);
+      $("sarTog").onclick = () => setShowSAR(!showSAR);
       $("ssTog").onclick = () => setShowSS(!showSS);
       $("gcTog").onclick = () => (setShowGC(!showGC), m4Tick());
       $("rvTog").onclick = () => setShowRV(!showRV);
