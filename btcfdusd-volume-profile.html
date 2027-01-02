@@ -532,7 +532,7 @@
       </button>
       <button
         id="soTog"
-        title="PSAR: the main chart with only the candles and the Power PSAR (SAR). On: every other drawing of the main chart is switched off and remembered; off: they come back. Your own drawings, orders and alerts are not touched"
+        title="PSAR: the main chart with only the candles and the Power PSAR (SAR), and the MS pane under it (its marks on the candles are hidden). On: every other drawing of the main chart is switched off and remembered; off: they come back. Your own drawings, orders and alerts are not touched"
       >
         PSAR
       </button>
@@ -3822,12 +3822,12 @@
         $("clTog").className = showCL ? "a" : "";
         schedule();
       }
-      /* PSAR: only NT's bars and the SAR; soPrev keeps what was on, what was off and the depths, as clPrev */
+      /* PSAR: only NT's bars, the SAR and the MS pane (without MS's marks on the candles); soPrev keeps what was on, what was off and the depths, as clPrev */
       function setSolo(v) {
         v = !!v;
-        const on = (id) => $(id) && $(id).className === "a", K = ["ntTog", "sarTog"];
+        const on = (id) => $(id) && $(id).className === "a", K = ["ntTog", "sarTog", "msTog"];
         if (v && !showSO) {
-          soPrev = { ids: CLO.concat("pbTog", "zgTog", "msTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "rvTog").filter(on), no: K.filter((id) => !on(id)), sz: szDepth, ssc: sscDepth, ax: [...axOff] };
+          soPrev = { ids: CLO.concat("pbTog", "zgTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "rvTog").filter(on), no: K.filter((id) => !on(id)), sz: szDepth, ssc: sscDepth, ax: [...axOff] };
           soPrev.ids.concat(soPrev.no).forEach((id) => $(id).click());
           Object.keys(AXN).concat(axJ ? [axJ.n] : []).forEach((n) => axOff.add(n));
           axSel = null;
@@ -9703,7 +9703,7 @@
              over the 4 hours after it, from their high to their low, a mark at their open (left) and their close (right), drawn once those
              4 hours are closed; until then a dashed line at the open. The same diamond for msM's calm, jump and still, with their word;
              msM's loud is a buy: the green diamond under the candle (dm, below) */
-          if (showMS && cfg.main && !side && geo.length > 1) {
+          if (showMS && !showSO && cfg.main && !side && geo.length > 1) {
             msBuild();
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1], HR = 36e5;
             g.save();
@@ -10944,7 +10944,7 @@
           }
           /* noon (MS): a green + under the candle closing at 12:00 UTC or a red − over it (above the clock diamond and its word), the days
              the morning has a side (noonAt); over the zigzag and the other drawings, so its sign stays readable */
-          if (showMS && cfg.main && !side && geo.length > 1) {
+          if (showMS && !showSO && cfg.main && !side && geo.length > 1) {
             const iv = geo[1].c.t - geo[0].c.t, gA = geo[0], gZ = geo[geo.length - 1];
             g.save();
             g.beginPath();
@@ -13631,7 +13631,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 122;
+      const DEFAULTS_VER = 123;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -13924,6 +13924,7 @@
           soPrev = st.soPrev || null;
           soInit = true;
           $("soTog").className = showSO ? "a" : "";
+          if (st.dv < 123 && showSO && !showMS) setShowMS(true); /* saved before the view kept MS */
         }
         if (st.dv >= 106 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
