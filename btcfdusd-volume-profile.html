@@ -530,6 +530,12 @@
       >
         Clean
       </button>
+      <button
+        id="soTog"
+        title="PSAR: the main chart with only the candles and the Power PSAR (SAR). On: every other drawing of the main chart is switched off and remembered; off: they come back. Your own drawings, orders and alerts are not touched"
+      >
+        PSAR
+      </button>
       <span class="clr"
         ><button
           id="alClr"
@@ -783,7 +789,7 @@
               ><button
                 id="sarTog"
                 class="a"
-                title="SAR: Parabolic SAR (0.02, 0.02, 0.2) with the marks of the Power PSAR script, on the closed candles of the chart's time frame. Dots: green under the price = up leg, red over it = down leg; a wick through the dots turns the leg. P: the leg has power, its dots have passed the dot the price broke when it turned. C: the trend goes on: 3 candles in a row clear the broken dot, after a leg the other way that never got power. Marks are set at a close and never changed after. Dots start after the first 10 turns of the loaded candles. Measured on BTCUSDT, 2019 to 2026: the turns say nothing on candles of 5 min to 4 h; on daily candles P follows the slow trend, like a 40-day average. The scale ignores it."
+                title="SAR: Parabolic SAR (0.02, 0.02, 0.2) with the marks of the Power PSAR script, on the closed candles of the chart's time frame. Dots: green under the price = up leg, red over it = down leg; a wick through the dots turns the leg. Power Up / Power Down: the leg has power, its dots have passed the dot the price broke when it turned. Continue Up / Continue Down: the trend goes on, 3 candles in a row clear the broken dot, after a leg the other way that never got power. Marks are set at a close and never changed after. Dots start after the first 10 turns of the loaded candles. Measured on BTCUSDT, 2019 to 2026: the turns say nothing on candles of 5 min to 4 h; on daily candles the power side follows the slow trend, like a 40-day average. The scale ignores it."
               >
                 SAR
               </button
@@ -3788,7 +3794,7 @@
       /* Clean: only NT's bars and bell boxes, the zigzag (ZG), the MS pane, the GA bands, the GC channel, the SS, FE and NW lines, the SAR dots and the RV marks. On: CLO's toggles that are on are clicked off and
          remembered in clPrev (with the SZ / A depths and the Algos names that were off); off: they are clicked back on.
          clNew: j.js's name is still to be switched off when it loads */
-      let showCL = false, clPrev = null, clInit = false, clNew = false;
+      let showCL = false, clPrev = null, clInit = false, clNew = false, showSO = false, soPrev = null, soInit = false;
       const CLO = ["bxTog", "b2Tog", "ibTog", "gzTog", "zkTog", "gwTog", "zbTog", "zfTog", "vwTog", "v2Tog", "r12Tog", "r24Tog", "r7Tog", "rmTog", "czTog", "vxTog",
         "jpTog", "sjTog", "jvTog", "drTog", "dbTog", "m4Tog", "dialTog", "qmTog", "frTog", "orTog", "gpTog", "dtTog", "bpTog", "phTog", "pcTog", "bzTog", "rkTog", "rjTog",
         "rtTog", "rlTog", "swTog", "flTog", "oiTog", "tdTog", "toTog", "tzTog", "iTog", "ioTog", "ipTog", "tTog", "lvTog", "gbTog"];
@@ -3814,6 +3820,31 @@
         }
         showCL = v;
         $("clTog").className = showCL ? "a" : "";
+        schedule();
+      }
+      /* PSAR: only NT's bars and the SAR; soPrev keeps what was on, what was off and the depths, as clPrev */
+      function setSolo(v) {
+        v = !!v;
+        const on = (id) => $(id) && $(id).className === "a", K = ["ntTog", "sarTog"];
+        if (v && !showSO) {
+          soPrev = { ids: CLO.concat("pbTog", "zgTog", "msTog", "gaTog", "gcTog", "ssTog", "feTog", "nwTog", "rvTog").filter(on), no: K.filter((id) => !on(id)), sz: szDepth, ssc: sscDepth, ax: [...axOff] };
+          soPrev.ids.concat(soPrev.no).forEach((id) => $(id).click());
+          Object.keys(AXN).concat(axJ ? [axJ.n] : []).forEach((n) => axOff.add(n));
+          axSel = null;
+          clNew = !axJ;
+          axChips();
+          setSzDepth(0);
+          setSscDepth(0);
+        } else if (!v && showSO && soPrev) {
+          (soPrev.ids || []).forEach((id) => on(id) || !$(id) || $(id).click());
+          (soPrev.no || []).forEach((id) => on(id) && $(id).click());
+          setSzDepth(soPrev.sz || 0);
+          setSscDepth(soPrev.ssc || 0);
+          if (soPrev.ax) axOff = new Set(soPrev.ax), axChips(), loadAXh();
+          soPrev = null;
+        }
+        showSO = v;
+        $("soTog").className = showSO ? "a" : "";
         schedule();
       }
       function setShowMS(v) {
@@ -5180,7 +5211,7 @@
         s.onload = s.onerror = () => {
           s.remove();
           axJ = window.J && window.J.n ? window.J : null;
-          if (axJ && clNew && showCL) axOff.add(axJ.n), (clNew = false);
+          if (axJ && clNew && (showCL || showSO)) axOff.add(axJ.n), (clNew = false);
           axVal();
           axChips();
           schedule();
@@ -8900,7 +8931,7 @@
              fixed, today's follow the VP.
              B2 on: the time bells instead (timeBells), one box each;
              the open one dashed, to its last half hour decided */
-          if (cfg.main && (showBX || showB2 || neat) && !side && geo.length) {
+          if (cfg.main && (showBX || showB2 || (neat && !showSO)) && !side && geo.length) {
             const iv = geo.length > 1 ? geo[1].c.t - geo[0].c.t : 3e5,
               xAt = (t) => {
                 const o = geoAt(t);
@@ -9544,7 +9575,7 @@
             }
             g.restore();
           }
-          /* SAR: its dots on closed candles, P where a leg gets power, C where the trend goes on */
+          /* SAR: its dots on closed candles; Power where a leg gets power, Continue where the trend goes on */
           if (showSAR && cfg.main && !side && geo.length > 1) {
             const iv = geo[1].c.t - geo[0].c.t, x = arr.filter((c) => c.t + iv <= NOW()), key = TF + x.length + "," + (x[0] || {}).t;
             if (key !== sarK) { sarK = key; sarV = sarFit(x); }
@@ -9552,17 +9583,23 @@
             g.beginPath();
             g.rect(x0, top, px0 - x0, bot - top);
             g.clip();
-            g.font = "bold 11px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+            const bx = [];
+            g.font = "12px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
             for (const o of geo) {
               const q = sarV.get(o.c.t);
               if (!q) continue;
-              const X = o.x + o.w / 2, d = q[1], y = Y(q[0]);
-              g.fillStyle = d > 0 ? "#2e7d32" : "#c62828";
-              g.beginPath(); g.arc(X, y, Math.max(1.1, Math.min(2.2, o.w / 3)), 0, 7); g.fill();
-              if (!q[2]) continue;
-              const yy = y + 11 * d, tx = q[2] > 1 ? "P" : "C";
-              g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeText(tx, X, yy); g.fillText(tx, X, yy);
-              dHit.push({ x: X, y: yy - 4, tx: "SAR " + tx + ": " + (q[2] > 1 ? "the " + (d > 0 ? "up" : "down") + " leg has power: its dots passed the dot broken when it turned." : "the " + (d > 0 ? "rise" : "fall") + " goes on: 3 candles clear the broken dot, and the leg against it never got power.") });
+              const X = o.x + o.w / 2, d = q[1];
+              g.fillStyle = d > 0 ? "#2e7d32" : "#e53935";
+              g.beginPath(); g.arc(X, Y(q[0]), 1.5, 0, 7); g.fill();
+            }
+            for (const o of geo) {
+              const q = sarV.get(o.c.t);
+              if (!q || !q[2]) continue;
+              const X = o.x + o.w / 2, d = q[1], y = Y(d > 0 ? o.c.l : o.c.h) + 5 * d, tx = (q[2] > 1 ? "Power " : "Continue ") + (d > 0 ? "Up" : "Down"), w = g.measureText(tx).width / 2 + 3, xt = Math.max(x0 + w, Math.min(px0 - w, X));
+              g.fillStyle = d > 0 ? "#2e7d32" : "#e53935";
+              g.beginPath(); g.moveTo(X, y); g.lineTo(X - 4, y + 6 * d); g.lineTo(X + 4, y + 6 * d); g.fill();
+              let yt = y + 14 * d; while (bx.some((b) => Math.abs(b[0] - xt) < b[2] + w && Math.abs(b[1] - yt) < 13)) yt += 13 * d; bx.push([xt, yt, w]); /* beside an older label: one line further out */
+              g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeText(tx, xt, yt); g.fillText(tx, xt, yt);
             }
             g.restore();
           }
@@ -13594,7 +13631,7 @@
 
       const SAVE_KEY = "btcfdusd-state-v2";
       /* raise this whenever the default vol / B / O change */
-      const DEFAULTS_VER = 121;
+      const DEFAULTS_VER = 122;
       function toast(t) {
         const el = $("toast");
         el.textContent = t;
@@ -13659,6 +13696,8 @@
           showRV,
           showCL,
           clPrev,
+          showSO,
+          soPrev,
           showDR,
           showOR,
           showGP,
@@ -13879,6 +13918,12 @@
           clPrev = st.clPrev || null;
           clInit = true;
           $("clTog").className = showCL ? "a" : "";
+        }
+        if (st.dv >= 122 && typeof st.showSO === "boolean") {
+          showSO = st.showSO;
+          soPrev = st.soPrev || null;
+          soInit = true;
+          $("soTog").className = showSO ? "a" : "";
         }
         if (st.dv >= 106 && typeof st.showOR === "boolean")
           setShowOR(st.showOR);
@@ -14244,7 +14289,8 @@
       $("rvTog").onclick = () => setShowRV(!showRV);
       $("gaTog").onclick = () => (setShowGA(!showGA), m4Tick());
       $("msTog").onclick = () => (setShowMS(!showMS), m4Tick(), vcTick());
-      $("clTog").onclick = () => setClean(!showCL);
+      $("clTog").onclick = () => (showSO ? setSolo(false) : setClean(!showCL));
+      $("soTog").onclick = () => setSolo(!showSO);
       $("drTog").onclick = () => setShowDR(!showDR);
       $("m4Tog").onclick = () => (setShowM4(!showM4), m4Tick());
       $("dialTog").onclick = () => (setShowDial(!showDial), m4Tick());
@@ -14263,6 +14309,7 @@
       $("szTog").onclick = () => setSzDepth((szDepth + 1) % 6);
       $("szTog").oncontextmenu = (e) => (e.preventDefault(), setSzDepth((szDepth + 5) % 6));
       if (!clInit) setClean(true);
+      if (!soInit) setSolo(true);
       /* replay at RT: the data cut there (USDT seconds and FDUSD
          trades before it, the 15m candle at RT rebuilt from its
          trades) and the caches, swapped in while the main chart
